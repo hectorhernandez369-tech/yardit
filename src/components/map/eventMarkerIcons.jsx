@@ -1,4 +1,5 @@
 import L from "leaflet";
+import { getLindsayDecemberEvent } from "@/lib/lindsayDecemberEvents";
 import { getEventIconEmoji, getBasicEventIconSvg, getCommunityCareIconUrl } from "@/lib/eventListingConfig";
 import { MARQUEE_BOARD_WIDTH, MARQUEE_BOARD_COLLAPSED_WIDTH } from "@/components/map/MarqueeBoard.jsx";
 
@@ -69,6 +70,15 @@ export function getEventMarkerIcon(listing, isSelected = false, marqueeOpen = fa
   const animationKeyframes = markerAnimation ? `<style>@keyframes yarditEventPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.16)}}@keyframes yarditEventBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}</style>` : "";
   const animationStyle = markerAnimation === "pulse" ? "animation:yarditEventPulse 1.4s ease-in-out infinite;" : markerAnimation === "bounce" ? "animation:yarditEventBounce 1.1s ease-in-out infinite;" : "";
   const wrapAnimation = (html) => animationStyle ? `${animationKeyframes}<div style="${animationStyle}">${html}</div>` : html;
+
+  const curatedChristmas = getLindsayDecemberEvent(listing);
+  if (curatedChristmas) {
+    const size = isSelected ? 68 : 58;
+    const html = '<div style="position:relative;width:' + size + 'px;height:' + size + 'px;opacity:' + opacity +
+      ';filter:drop-shadow(0 3px 7px rgba(0,0,0,.45));"><img src="' + curatedChristmas.icon +
+      '" alt="" style="width:100%;height:100%;object-fit:contain;"/><span style="position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);white-space:nowrap;padding:1px 5px;border:1px solid #f4d477;border-radius:10px;background:#103f31;color:#fff3d7;font-size:9px;font-weight:800;">DECEMBER</span></div>';
+    return makeDivIcon('lindsay_december_' + listing.id + '_' + isSelected + '_' + opacity, html, size, size+7, size/2, size+2);
+  }
 
   if (listing?.event_icon === "fireworks") {
     return getFireworksEventIcon(listing, isSelected, opacity);

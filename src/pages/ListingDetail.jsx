@@ -37,6 +37,8 @@ import {
 import SaveListingButton from "@/components/listing/SaveListingButton";
 import ListingPhotoGallery from "@/components/listing/ListingPhotoGallery";
 import EventFlyerDisplay from "@/components/listing/EventFlyerDisplay";
+import LindsayDecemberEventCard from "@/components/events/LindsayDecemberEventCard";
+import { getLindsayDecemberEvent } from "@/lib/lindsayDecemberEvents";
 import ListingShareButton from "@/components/listing/ListingShareButton";
 import NeighborhoodSalePanel from "@/components/listing/NeighborhoodSalePanel";
 import ResidentialBillingList from "@/components/billing/ResidentialBillingList";
@@ -446,6 +448,7 @@ export default function ListingDetailPage() {
         <Card className="overflow-hidden rounded-[2rem] border-0 bg-white/95 shadow-[0_18px_60px_rgba(15,23,42,0.10)]">
           <CardContent className="space-y-8 p-4 sm:p-6 md:p-8">
             <div className="space-y-5">
+              {getLindsayDecemberEvent(listing) && <LindsayDecemberEventCard listing={listing} />}
               {listing?.listingType === "event" && listing?.event_flyer_url && (
                 <EventFlyerDisplay flyerUrl={listing.event_flyer_url} format={listing.event_flyer_format} title={shareTitle} />
               )}

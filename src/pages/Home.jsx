@@ -51,6 +51,8 @@ import { calculateTotalDistance } from "@/components/hunt/huntUtils";
 import { useGuestGuard } from "@/hooks/useGuestGuard";
 import GuestAuthModal from "@/components/guest/GuestAuthModal";
 import { getEventMarkerIcon } from "@/components/map/eventMarkerIcons";
+import { getLindsayDecemberEvent } from "@/lib/lindsayDecemberEvents";
+import LindsayDecemberEventCard from "@/components/events/LindsayDecemberEventCard";
 import { formatEventTierLabel } from "@/lib/eventListingConfig";
 import { residentialCategoriesMatch } from "@/lib/residentialCategories";
 import { getMarqueeBoardCollapsedHtml, getMarqueeBoardExpandedHtml } from "@/components/map/MarqueeBoard.jsx";
@@ -1976,9 +1978,10 @@ export default function HomePage({ mapboxPreview = false }) {
                   }
                     {!isMarquee &&
                   <Popup maxWidth={isHalloweenSpot(listing) ? 280 : 318} minWidth={isHalloweenSpot(listing) ? 190 : 202} autoPan={false} className={isHalloweenSpot(listing) ? "leaflet-popup-transparent yardit-halloween-popup" : "leaflet-popup-transparent"}>
-                         <div className={`flex w-[66vw] flex-col rounded-xl backdrop-blur-md shadow-lg opacity-100 sm:w-auto ${isHalloweenSpot(listing) ? "max-w-[218px] overflow-hidden border border-orange-400/60 bg-slate-950 sm:max-w-[260px] sm:overflow-visible" : "max-w-[235px] overflow-hidden border border-white/40 bg-white sm:max-w-[299px]"}`} style={{ maxHeight: isHalloweenSpot(listing) ? "42vh" : "60vh" }}>
+                         <div className={`flex w-[66vw] flex-col rounded-xl backdrop-blur-md shadow-lg opacity-100 sm:w-auto ${isHalloweenSpot(listing) ? "max-w-[218px] overflow-hidden border border-orange-400/60 bg-slate-950 sm:max-w-[260px] sm:overflow-visible" : getLindsayDecemberEvent(listing) ? "max-w-[299px] overflow-hidden border border-[#eac96e] bg-[#0b302a] sm:max-w-[299px]" : "max-w-[235px] overflow-hidden border border-white/40 bg-white sm:max-w-[299px]"}`} style={{ maxHeight: isHalloweenSpot(listing) ? "42vh" : "60vh" }}>
                           {isHalloweenSpot(listing) && <div className="min-h-0 flex-1 overflow-y-auto"><HalloweenSpotPopupCard listing={listing} /></div>}
-                          {!isHalloweenSpot(listing) && <div className="px-1 py-1.5 sm:p-1.5 overflow-y-auto flex-1 min-h-0 space-y-1.5">
+                          {getLindsayDecemberEvent(listing) && <div className="min-h-0 flex-1 overflow-y-auto p-1"><LindsayDecemberEventCard listing={listing} compact /></div>}
+                          {!isHalloweenSpot(listing) && !getLindsayDecemberEvent(listing) && <div className="px-1 py-1.5 sm:p-1.5 overflow-y-auto flex-1 min-h-0 space-y-1.5">
                             <div className="flex items-center gap-1 flex-wrap">
                               <Badge className={`text-[9px] px-1.5 py-0 h-4 min-h-0 ${listing.listingType === "neighborhood_sale" ? "bg-blue-600" : listing.listingType === "event" ? "bg-slate-900" : "bg-orange-500"}`}>
                                 {getListingTypeBadgeLabel(listing)}
@@ -2042,7 +2045,7 @@ export default function HomePage({ mapboxPreview = false }) {
                         }
                           </div>}
 
-                          <div className={`flex items-center gap-1 border-t px-1 py-1 flex-shrink-0 flex-wrap justify-center ${isHalloweenSpot(listing) ? "border-orange-400/30 bg-purple-950/90" : "border-gray-200 bg-white/40"}`}>
+                          <div className={`flex items-center gap-1 border-t px-1 py-1 flex-shrink-0 flex-wrap justify-center ${isHalloweenSpot(listing) ? "border-orange-400/30 bg-purple-950/90" : getLindsayDecemberEvent(listing) ? "border-[#eac96e]/40 bg-[#123f30]" : "border-gray-200 bg-white/40"}`}>
                             {isHalloweenSpot(listing) && <Button size="sm" onClick={(e) => { e.stopPropagation(); navigate(createPageUrl("HalloweenSpotDetail") + `?id=${listing.id}`); }} className="h-6 text-[10px] px-2 py-0 bg-orange-600 hover:bg-orange-500 text-white">View Details</Button>}
                             {isHalloweenSpot(listing) && <HalloweenLikeButton listingId={listing.id} className="h-6 border-white/20 bg-white/5 px-2 text-[10px] hover:bg-white/10" />}
                             {!isHalloweenSpot(listing) && <Button
