@@ -2056,7 +2056,7 @@ export default function HomePage({ mapboxPreview = false }) {
                           }}
                           className="h-5 text-[10px] px-1.5 py-0 bg-amber-600 hover:bg-amber-700">
                           
-                              {listing.is_vendor_event ? "Public View" : "View Listing"}
+                              {listing.is_vendor_event ? "Public View" : getLindsayDecemberEvent(listing) ? "View Christmas Event" : "View Listing"}
                             </Button>}
                             <SaveListingButton listing={listing} iconOnly size="sm" className="h-5 w-5 p-0 border-slate-200" />
                             {!isPreviewState &&
