@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 96 96" role="img" aria-label="Lindsay Christmas taste event icon">
+ <defs><radialGradient id="bg" cx=".32" cy=".25" r=".8"><stop stop-color="#1d765e"/><stop offset="1" stop-color="#0b302a"/></radialGradient><filter id="sh"><feDropShadow dx="0" dy="3" stdDeviation="2" flood-opacity=".38"/></filter></defs>
+ <circle cx="48" cy="48" r="44" fill="url(#bg)" stroke="#ffd879" stroke-width="5" filter="url(#sh)"/>
+ <circle cx="48" cy="48" r="36" fill="none" stroke="#fef0be" stroke-width="1" stroke-dasharray="2 5"/>
+ <path d="M21 39h54l-8 19H29Z" fill="#ffffff" stroke="#ffdf8d" stroke-width="3"/><path d="M25 39q1-17 13-17t12 17" fill="#f7c65b" stroke="#fff7cf" stroke-width="2"/><path d="M46 39q1-17 13-17t12 17" fill="#f2a25c" stroke="#fff7cf" stroke-width="2"/><path d="M38 61v11M58 61v11M38 72h20" stroke="#ffe5a2" stroke-width="5" stroke-linecap="round"/><path d="M25 78h46" stroke="#ffdb67" stroke-width="4" stroke-linecap="round"/>
+ </svg>
