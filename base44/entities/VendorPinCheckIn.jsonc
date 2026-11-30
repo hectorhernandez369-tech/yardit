@@ -36,6 +36,9 @@
       "format": "date-time",
       "description": "Check-in end time"
     },
+    "alert_lease_token": { "type": "string", "rls": { "update": { "user_condition": { "role": "admin" } } } },
+    "alert_lease_until": { "type": "string", "format": "date-time", "rls": { "update": { "user_condition": { "role": "admin" } } } },
+    "alert_dispatch_complete": { "type": "boolean", "default": false, "rls": { "update": { "user_condition": { "role": "admin" } } } },
     "pin_animation": {
       "type": "string",
       "enum": [

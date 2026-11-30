@@ -2,7 +2,7 @@
   "name": "Vendor Check-In Push Notifications",
   "description": "Creates vendor nearby and vendor subscription notifications for live vendor check-ins.",
   "trigger": {
-    "condition": null,
+    "condition": "${ .trigger.event_type == \"create\" or (.trigger.data.status == \"live\" and .trigger.old_data.status != \"live\") }",
     "config": {
       "trigger_type": "entity",
       "events": [
@@ -25,7 +25,7 @@
           "call": "invoke_backend_function",
           "with": {
             "function_name": "notifyVendorCheckInPush",
-            "args": {}
+            "args": { "id": "${ .trigger.entity_id }" }
           },
           "then": "end"
         }

@@ -226,7 +226,9 @@ export default async function(req) {
         checkin_start_time: { $lte: now.toISOString() },
         checkin_end_time: { $gt: now.toISOString() },
       }, '-created_date', 1);
-      if (!isLiveVendorCheckIn(checkIn, now)) return Response.json({ vendorPin: null });
+      // A share follows the pin. A check-in alert is valid only for the stop that triggered it.
+      const matchesAlert = !Object.hasOwn(body, 'vendorCheckInId') || checkIn?.id === body.vendorCheckInId;
+      if (!matchesAlert || !isLiveVendorCheckIn(checkIn, now)) return Response.json({ vendorPin: null });
       return Response.json({ vendorPin: {
         pin: pick(pin, ['id', 'vendor_account_id', 'pin_name', 'pin_logo_url', 'pin_icon_url', 'pin_icon_style', 'description', 'is_active']),
         account: pick(account, vendorAccountFields),

@@ -125,7 +125,7 @@ export default function VendorPublicPreview({ account, pins, checkIns, updates, 
           ))}
         </div>
 
-        <VendorNotifyButton account={account} />
+        <VendorNotifyButton key={account.id} account={account} />
 
 
         <section>

@@ -482,8 +482,10 @@ export default function HomePage({ mapboxPreview = false }) {
 
   const navigate = useNavigate();
   const location = useLocation();
-  const requestedVendorPinId = new URLSearchParams(location.search).get("vendorPin") || "";
-  const { target: sharedVendorPin, loading: loadingVendorLink } = useVendorPinLink(requestedVendorPinId);
+  const vendorLinkParams = new URLSearchParams(location.search);
+  const requestedVendorPinId = vendorLinkParams.get("vendorPin") || "";
+  const requestedCheckInId = vendorLinkParams.get("vendorCheckIn");
+  const { target: sharedVendorPin, loading: loadingVendorLink } = useVendorPinLink(requestedVendorPinId, requestedCheckInId);
   const vendorMarkerRefs = useRef({});
   const [view, setView] = useState("map");
   const [reportTarget, setReportTarget] = useState(null);
@@ -582,7 +584,7 @@ export default function HomePage({ mapboxPreview = false }) {
     setView("map");
     setShowUpcomingWeekend(false);
     setQuickMapFilters((filters) => ({ ...filters, vendors: true }));
-  }, [requestedVendorPinId]);
+  }, [requestedVendorPinId, requestedCheckInId]);
   const mapRef = useRef(null);
 
   // Debug overlay
@@ -1881,7 +1883,7 @@ export default function HomePage({ mapboxPreview = false }) {
               <MapZoomControl onMyLocation={handleMyLocation} isLocating={isLocating} locationError={locationError} />
               <MapFocusController focusData={activeFocusListing} markerRefsMap={markerRefsMap} onFocusComplete={() => setActiveFocusListing(null)} />
               <HalloweenPopupViewport />
-              {requestedVendorPinId && <VendorPinLinkFocus key={requestedVendorPinId} target={sharedVendorPin} markerRefs={vendorMarkerRefs} currentZoom={currentZoom} markerAvailable={liveVendorPins.some(({ checkIn }) => checkIn.id === sharedVendorPin?.checkIn.id)} />}
+              {requestedVendorPinId && <VendorPinLinkFocus key={JSON.stringify([requestedVendorPinId, requestedCheckInId])} target={sharedVendorPin} markerRefs={vendorMarkerRefs} currentZoom={currentZoom} markerAvailable={liveVendorPins.some(({ checkIn }) => checkIn.id === sharedVendorPin?.checkIn.id)} />}
               <HuntMapLayers />
               {mapboxPreview && !emergencyCostLock && mapboxCostEnabled && costSettingsFetched && !costSettingsFailed && <MapboxGlBasemap />}
               {mapboxPreview && costSettingsFailed && <p role="alert" className="absolute top-12 left-2 z-[1100] rounded bg-card p-2">Map paused: cost protection settings could not be loaded.</p>}

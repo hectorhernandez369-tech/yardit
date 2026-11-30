@@ -1,58 +1,98 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.64';
+import { preferredVendorFollow } from '../../shared/vendorAlertArea.ts';
+import { allMatching, getPublicAlertStop, matchingVendorAlert, vendorAlertContent } from '../../shared/vendorCheckInAlerts.ts';
 
-function milesBetween(lat1, lon1, lat2, lon2) {
-  const toRad = (v) => v * Math.PI / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 3958.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-function userLatLng(user) {
-  const data = user.data || {};
-  const lat = user.primary_latitude ?? user.address_lat ?? data.primary_latitude ?? data.address_lat;
-  const lng = user.primary_longitude ?? user.address_lng ?? data.primary_longitude ?? data.address_lng;
-  const verified = user.primary_address_verified === true || user.address_verified === true || user.address_confirmation_status === 'confirmed' || data.primary_address_verified === true || data.address_verified === true || data.address_confirmation_status === 'confirmed';
-  return verified && typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : null;
-}
-function isPublicCheckIn(checkIn) {
-  const now = Date.now();
-  return checkIn.status === 'live' && new Date(checkIn.checkin_start_time).getTime() <= now && new Date(checkIn.checkin_end_time).getTime() > now;
+const LEASE_MS = 5 * 60_000;
+
+async function queueVendorAlerts(entities, stop, token) {
+  const { vendor, checkIn } = stop;
+  const [follows, globalPrefs] = await Promise.all([
+    allMatching(entities.VendorNotificationSubscription, { vendor_account_id: vendor.id }),
+    allMatching(entities.NotificationPreference, { vendor_near_me_push_enabled: true }),
+  ]);
+  const followsByUser = new Map();
+  for (const follow of follows) {
+    const rows = followsByUser.get(follow.user_id) || [];
+    rows.push(follow);
+    followsByUser.set(follow.user_id, rows);
+  }
+  const globalByUser = new Map(globalPrefs.map(pref => [pref.user_id, pref]));
+  const userIds = [...new Set([...followsByUser.keys(), ...globalByUser.keys()])].filter(Boolean);
+  let created = 0;
+  let renewAt = Date.now() + LEASE_MS / 2;
+  for (let offset = 0; offset < userIds.length; offset += 75) {
+    const ids = userIds.slice(offset, offset + 75);
+    if (Date.now() >= renewAt) {
+      const lease = await entities.VendorPinCheckIn.updateMany(
+        { id: checkIn.id, alert_lease_token: token, status: 'live', checkin_end_time: { $gt: new Date().toISOString() } },
+        { $set: { alert_lease_until: new Date(Date.now() + LEASE_MS).toISOString() } },
+      );
+      if (lease.updated !== 1) throw new Error('Check-in changed during notification delivery');
+      renewAt = Date.now() + LEASE_MS / 2;
+    }
+    const [users, existing] = await Promise.all([
+      entities.User.filter({ id: { $in: ids } }, 'id', ids.length),
+      allMatching(entities.Notification, { related_entity_type: 'vendor_checkin', related_entity_id: checkIn.id, user_id: { $in: ids } }),
+    ]);
+    const queued = new Set(existing.map(n => n.user_id));
+    for (let start = 0; start < users.length; start += 8) {
+      const results = await Promise.allSettled(users.slice(start, start + 8).map(async (user) => {
+        if (queued.has(user.id)) return;
+        const follow = preferredVendorFollow(followsByUser.get(user.id) || []);
+        const match = matchingVendorAlert(stop, user, follow, globalByUser.get(user.id));
+        if (!match) return;
+        const content = vendorAlertContent(stop, match);
+        const dedupeKey = `vendor_stop_${checkIn.id}_${user.id}`;
+        await entities.Notification.create({
+          userId: user.id, user_id: user.id, ...content, type: match.type,
+          recipient: match.type === 'vendor_subscription' ? 'users subscribed to a specific vendor' : 'users near a live vendor check-in',
+          trigger: 'Vendor checks in at a public live location', delivery_methods: ['push', 'bell'],
+          dedupe_key: dedupeKey, registry_status: 'active', registry_version: '2026-06-24',
+          related_entity_type: 'vendor_checkin', related_entity_id: checkIn.id,
+          metadata: { dedupe_key: dedupeKey, vendor_account_id: vendor.id, checkin_id: checkIn.id, url: content.deep_link },
+          read: true, is_read: true,
+        });
+        created++;
+      }));
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed?.status === 'rejected') throw failed.reason;
+    }
+  }
+  return created;
 }
 
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
+    const actor = await base44.auth.me().catch(() => null);
+    if (actor?.role !== 'admin') return Response.json({ error: 'Workflow access required' }, { status: actor ? 403 : 401 });
     const payload = await req.json();
-    const checkIn = payload.data || payload.checkIn || payload;
-    if (!checkIn?.id || !isPublicCheckIn(checkIn)) return Response.json({ skipped: true });
-    const vendorRows = await base44.asServiceRole.entities.VendorAccount.filter({ id: checkIn.vendor_account_id });
-    const vendor = vendorRows[0] || {};
-    const users = await base44.asServiceRole.entities.User.list();
-    let created = 0;
+    const checkInId = (payload.data || payload.checkIn || payload).id || payload.entity_id || payload.event?.entity_id;
+    const entities = base44.asServiceRole.entities;
+    const stop = await getPublicAlertStop(entities, checkInId);
+    if (!stop || stop.checkIn.alert_dispatch_complete) return Response.json({ skipped: true });
 
-    const globalPrefs = await base44.asServiceRole.entities.NotificationPreference.filter({ vendor_near_me_push_enabled: true });
-    const vendorSubs = await base44.asServiceRole.entities.VendorNotificationSubscription.filter({ vendor_account_id: checkIn.vendor_account_id, subscription_enabled: true });
-    const targets = [...vendorSubs.map((s) => ({ user_id: s.user_id, radius: s.radius_miles || 2, mode: 'vendor_subscription', sub: s })), ...globalPrefs.map((p) => ({ user_id: p.user_id, radius: p.vendor_near_me_radius_miles || 2, mode: 'vendor_checkin' }))];
-    const seenUsers = new Set();
-
-    for (const target of targets) {
-      if (seenUsers.has(target.user_id)) continue;
-      seenUsers.add(target.user_id);
-      if (!target.user_id || target.user_id === vendor.owner_user_id) continue;
-      const user = users.find((u) => u.id === target.user_id);
-      if (user?.email && user.email === vendor.owner_email) continue;
-      const coords = userLatLng(user || {});
-      if (!coords) continue;
-      const distance = milesBetween(coords.lat, coords.lng, checkIn.checkin_latitude, checkIn.checkin_longitude);
-      if (distance > target.radius) continue;
-      const dedupeKey = `${target.mode}_${target.user_id}_${checkIn.vendor_account_id}_${checkIn.id}`;
-      const existing = await base44.asServiceRole.entities.PushNotificationDeliveryLog.filter({ dedupe_key: dedupeKey });
-      if (existing.length) continue;
-      await base44.asServiceRole.entities.Notification.create({ userId: target.user_id, user_id: target.user_id, title: `${vendor.business_name || 'A vendor'} just checked in`, message: `${vendor.business_name || 'A vendor'} just checked in ${distance.toFixed(1)} miles from you.`, type: target.mode, recipient: target.mode === 'vendor_subscription' ? 'users subscribed to a specific vendor' : 'users near a live vendor check-in', trigger: 'Vendor checks in at a public live location', delivery_methods: ['push'], deep_link: `/?vendorCheckIn=${checkIn.id}`, dedupe_key: dedupeKey, registry_status: 'active', registry_version: '2026-06-24', related_entity_type: 'vendor_checkin', related_entity_id: checkIn.id, metadata: { dedupe_key: dedupeKey, vendor_account_id: checkIn.vendor_account_id, checkin_id: checkIn.id, url: `/?vendorCheckIn=${checkIn.id}` }, read: true, is_read: true });
-      if (target.sub?.id) await base44.asServiceRole.entities.VendorNotificationSubscription.update(target.sub.id, { last_notified_checkin_id: checkIn.id, last_notified_at: new Date().toISOString(), updated_at: new Date().toISOString() });
-      created++;
+    // Claim the existing check-in atomically. A retry resumes from already-created notifications.
+    const token = crypto.randomUUID();
+    const claim = await entities.VendorPinCheckIn.updateMany({
+      id: checkInId, alert_dispatch_complete: { $ne: true },
+      $or: [{ alert_lease_until: { $exists: false } }, { alert_lease_until: null }, { alert_lease_until: { $lte: new Date().toISOString() } }],
+    }, { $set: { alert_lease_token: token, alert_lease_until: new Date(Date.now() + LEASE_MS).toISOString() } });
+    if (claim.updated !== 1) {
+      // A prior worker may have timed out while holding this lease. Keep the invocation retryable.
+      return Response.json({ reason: 'Another worker is processing this check-in' }, {
+        status: 503, headers: { 'Retry-After': String(LEASE_MS / 1000) },
+      });
     }
-    return Response.json({ success: true, created });
+    const owned = { id: checkInId, alert_lease_token: token };
+    try {
+      const created = await queueVendorAlerts(entities, stop, token);
+      await entities.VendorPinCheckIn.updateMany(owned, { $set: { alert_dispatch_complete: true }, $unset: { alert_lease_token: '', alert_lease_until: '' } });
+      return Response.json({ success: true, created });
+    } catch (error) {
+      await entities.VendorPinCheckIn.updateMany(owned, { $unset: { alert_lease_token: '', alert_lease_until: '' } });
+      throw error;
+    }
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

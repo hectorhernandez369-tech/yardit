@@ -42,8 +42,8 @@ Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
     const body = await req.json().catch(() => ({}));
-    const accountIds = new Set(Array.isArray(body.accountIds) ? body.accountIds.filter(Boolean) : []);
-    if (body.accountId) accountIds.add(body.accountId);
+    const accountIds = new Set(Array.isArray(body.accountIds) ? body.accountIds.filter((id) => typeof id === 'string' && id.length > 0) : []);
+    if (typeof body.accountId === 'string' && body.accountId) accountIds.add(body.accountId);
 
     let event = null;
     if (body.eventId) {
@@ -56,8 +56,9 @@ Deno.serve(async (req) => {
     if (body.vendorSlug) {
       accounts = await base44.asServiceRole.entities.VendorAccount.filter({ vendor_slug: body.vendorSlug }, '-created_date', 1);
     } else if (accountIds.size > 0) {
-      const allAccounts = await base44.asServiceRole.entities.VendorAccount.list('-updated_date', 500);
-      accounts = allAccounts.filter((account) => accountIds.has(account.id));
+      accounts = await base44.asServiceRole.entities.VendorAccount.filter({
+        id: { $in: Array.from(accountIds) },
+      }, '-updated_date', Math.min(accountIds.size, 500));
     }
 
     const sanitized = accounts

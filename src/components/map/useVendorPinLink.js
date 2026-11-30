@@ -4,13 +4,16 @@ import { base44 } from "@/api/base44Client";
 import { isLiveVendorCheckIn } from "@/lib/vendorTiers";
 import { toast } from "sonner";
 
-export default function useVendorPinLink(pinId) {
+export default function useVendorPinLink(pinId, checkInId = null) {
   const [, tick] = useState(0);
   const notice = useRef("");
   const query = useQuery({
-    queryKey: ["publicVendorPinLink", pinId],
+    queryKey: ["publicVendorPinLink", pinId, checkInId],
     queryFn: async () => {
-      const response = await base44.functions.invoke("getPublicMapData", { vendorPinId: pinId });
+      const response = await base44.functions.invoke("getPublicMapData", {
+        vendorPinId: pinId,
+        ...(checkInId !== null && { vendorCheckInId: checkInId }),
+      });
       return response.data;
     },
     enabled: !!pinId,
@@ -31,8 +34,8 @@ export default function useVendorPinLink(pinId) {
     if (!pinId || !query.isFetchedAfterMount) return;
     if (target) { notice.current = ""; return; }
     const message = query.isError ? "Unable to load this vendor location. Please try again." : "This vendor is no longer checked in at this location.";
-    const key = `${pinId}:${message}`;
+    const key = JSON.stringify([pinId, checkInId, message]);
     if (notice.current !== key) { toast(message); notice.current = key; }
-  }, [pinId, target, query.isFetchedAfterMount, query.isError]);
+  }, [pinId, checkInId, target, query.isFetchedAfterMount, query.isError]);
   return { target, loading: !!pinId && !query.isFetchedAfterMount };
 }

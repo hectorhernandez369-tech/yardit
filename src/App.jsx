@@ -97,6 +97,8 @@ const AuthenticatedApp = () => {
       <Route path="/PrivacyPolicy" element={<PrivacyPolicy />} />
       <Route path="/TermsOfService" element={<TermsOfService />} />
       <Route path="/CommunityGuidelines" element={<CommunityGuidelines />} />
+      <Route path="/VendorPublicPage" element={<LayoutWrapper currentPageName="VendorPublicPage"><VendorPublicPage /></LayoutWrapper>} />
+      <Route path="/vendor/:vendorSlug" element={<LayoutWrapper currentPageName="VendorPublicPage"><VendorPublicPage /></LayoutWrapper>} />
       <Route path="/ComingSoon" element={<ComingSoon />} />
       <Route path="/auth-callback" element={<YarditSplashScreen />} />
       <Route path="/auth-debug" element={<AuthDebug />} />
