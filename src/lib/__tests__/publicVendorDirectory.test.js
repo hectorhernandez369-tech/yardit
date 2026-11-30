@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
+import { build } from 'esbuild';
+
+const compiled = await build({
+  entryPoints: ['base44/functions/getPublicVendorDirectory/entry.ts'], bundle: true, write: false, format: 'esm',
+  plugins: [{ name: 'public-directory-client', setup(builder) {
+    builder.onResolve({ filter: /^npm:@base44\/sdk/ }, () => ({ path: 'sdk', namespace: 'fixture' }));
+    builder.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const createClientFromRequest = req => req.client' }));
+  } }],
+});
+const { default: handler } = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputFiles[0].text).toString('base64'));
+
+function matches(row, filter) {
+  return Object.entries(filter).every(([key, rule]) => {
+    if (key === '$and') return rule.every(term => matches(row, term));
+    if (key === '$or') return rule.some(term => matches(row, term));
+    if (key === '$nor') return !rule.some(term => matches(row, term));
+    if (typeof rule !== 'object' || rule == null) return row[key] === rule;
+    const value = row[key] ?? null;
+    return Object.entries(rule).every(([op, target]) => {
+      if (op === '$ne') return value !== target;
+      if (op === '$in') return target.includes(value);
+      if (op === '$nin') return !target.includes(value);
+      if (op === '$gt') return value > target;
+      if (op === '$lte') return value <= target;
+      if (op === '$regex') return new RegExp(target.replace(/^\(\?i\)/, ''), 'i').test(value || '');
+      throw Error('Unsupported fixture operator ' + op);
+    });
+  });
+}
+
+function entity(records) {
+  return { async filter(query, options, limit, offset, fields) {
+    const paged = typeof options === 'object';
+    const spec = paged ? options : { sort: options, fields, limit };
+    let rows = records.filter(row => matches(row, query));
+    if (spec.sort) {
+      const descending = spec.sort.startsWith('-');
+      const key = spec.sort.replace(/^-/, '');
+      rows.sort((a, b) => String(a[key]).localeCompare(String(b[key])) * (descending ? -1 : 1));
+    }
+    if (spec.distinct) rows = [...new Set(rows.map(row => row[spec.distinct]))].sort();
+    const start = Number(spec.cursor || offset || 0);
+    const items = rows.slice(start, start + spec.limit);
+    // Deliberately return full records: the endpoint must also whitelist response fields.
+    return paged ? { items, next_cursor: start + spec.limit < rows.length ? String(start + spec.limit) : null } : items;
+  } };
+}
+const checkIn = (id, business, changes = {}) => ({
+  id, vendor_account_id: business, vendor_pin_id: business + '-pin', status: 'live', created_date: id,
+  checkin_latitude: 36.1, checkin_longitude: -119.1, checkin_start_time: '2000-01-01T08:00:00.000Z',
+  checkin_end_time: '2100-11-05T10:00:00.000Z', ...changes,
+});
+function directory(accounts, stops = [], pins = accounts.map(a => ({ id: a.id + '-pin', vendor_account_id: a.id }))) {
+  const entities = { VendorAccount: entity(accounts), VendorPinCheckIn: entity(stops), VendorPin: entity(pins) };
+  return async body => {
+    const req = new Request('https://example.test/directory', { method: 'POST', body: JSON.stringify(body) });
+    req.client = { asServiceRole: { entities } };
+    const response = await handler(req);
+    return { ...await response.json(), status: response.status };
+  };
+}
+
+test('a guest can discover every active vendor tier offline; internal and organizer-only accounts stay out', async () => {
+  const vendor = { business_name: 'Coffee + Co', business_logo: 'logo.jpg', description: 'Cold brew',
+    business_category: 'Coffee', owner_email: 'private@example.test', business_address: 'Private address', business_tax_id: 'private' };
+  const rows = [
+    { ...vendor, id: 'free', organization_type: 'vendor', subscription_status: 'inactive', vendor_origin: 'admin_auto_created' },
+    ...['starter', 'pro', 'growth'].map(tier => ({ id: tier, vendor_tier: tier, business_name: tier })),
+    { ...vendor, id: 'event-capable-vendor', vendor_tier: 'event_organizer', organization_type: 'food_truck' },
+    ...['league_team', 'league', 'team', 'tournament_organizer', 'fair_organizer', 'school_organizer', 'event_organizer']
+      .map(organization_type => ({ id: organization_type, organization_type })),
+    { id: 'legacy-organizer', vendor_tier: 'event_organizer' },
+    { id: 'demo', is_demo_vendor: true }, { id: 'internal', is_internal_admin_vendor: true }, { id: 'inactive', is_active: false },
+  ];
+  const call = directory(rows);
+  const result = await call({});
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.vendors.map(v => v.id).sort(), ['event-capable-vendor', 'free', 'growth', 'pro', 'starter']);
+  for (const card of result.vendors) {
+    assert.deepEqual(Object.keys(card).sort(), ['business_category','business_logo','business_name','description','id','live_until','vendor_display_name','vendor_slug'].sort());
+    assert.equal(card.live_until, null);
+  }
+  assert.deepEqual((await call({ query: 'COFFEE + ' })).vendors.map(v => v.id).sort(), ['event-capable-vendor', 'free']);
+  assert.deepEqual((await call({ query: '.*' })).vendors, []);
+});
+
+test('search and live filter run across the directory, with distinct businesses and a continuation past the first hundred check-ins', async () => {
+  const id = n => String(n).padStart(3, '0');
+  const accounts = Array.from({ length: 151 }, (_, n) => ({
+    id: id(n), business_name: 'Shop ' + id(n), vendor_display_name: n === 150 ? 'Taco Express' : '',
+    business_category: n >= 130 ? 'Sweets' : 'Coffee', is_active: true,
+  }));
+  const stops = accounts.map(a => checkIn(a.id, a.id));
+  const pins = accounts.map((a, n) => ({ id: a.id + '-pin', vendor_account_id: a.id, is_active: n >= 110 }));
+  pins.push({ id: 'last-pin-two', vendor_account_id: '150' });
+  stops.push(checkIn('999', '150', { vendor_pin_id: 'last-pin-two', checkin_end_time: '2101-01-01T00:00:00.000Z' }));
+  const call = directory(accounts, stops, pins);
+  const collected = [];
+  let cursor = null;
+  do {
+    const page = await call({ cursor, liveOnly: true });
+    collected.push(...page.vendors);
+    cursor = page.next_cursor;
+  } while (cursor);
+  assert.deepEqual(collected.map(v => v.id), accounts.slice(110).map(v => v.id));
+  assert.equal(collected.at(-1).live_until, '2101-01-01T00:00:00.000Z');
+  assert.equal((await call({ query: 'tACO eX', liveOnly: true })).vendors[0].id, '150');
+  assert.equal((await call({ query: 'WeeTs' })).vendors.length, 21);
+  const unfiltered = [];
+  do {
+    const page = await call({ cursor });
+    unfiltered.push(...page.vendors.map(v => v.id));
+    cursor = page.next_cursor;
+  } while (cursor);
+  assert.deepEqual(unfiltered, accounts.map(a => a.id));
+});
+
+test('live badges only cover active owned pins, valid coordinates, and started, unexpired public check-ins', async () => {
+  const accounts = ['closed', 'future', 'expired', 'bad-coords', 'wrong-pin', 'valid'].map(id => ({ id }));
+  const stops = [
+    checkIn('a', 'closed', { status: 'ended' }),
+    checkIn('b', 'future', { checkin_start_time: '2099-01-01T00:00:00.000Z' }),
+    checkIn('c', 'expired', { checkin_end_time: '2001-01-01T00:00:00.000Z' }),
+    checkIn('d', 'bad-coords'), checkIn('e', 'bad-coords', { checkin_longitude: 181 }),
+    checkIn('f', 'wrong-pin', { vendor_pin_id: 'valid-pin' }), checkIn('g', 'valid'),
+  ];
+  const call = directory(accounts, stops);
+  assert.deepEqual((await call({ liveOnly: true })).vendors.map(a => a.id), ['valid']);
+  assert.deepEqual((await call({})).vendors.filter(a => a.live_until).map(a => a.id), ['valid']);
+  assert.equal((await call({ query: { $ne: '' } })).status, 400);
+  assert.equal((await call({ query: 'x'.repeat(101) })).status, 400);
+  assert.equal((await call({ cursor: {} })).status, 400);
+});

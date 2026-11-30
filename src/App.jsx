@@ -20,6 +20,7 @@ import PrintableChecklist from './pages/PrintableChecklist';
 import LaunchChecklist from './pages/LaunchChecklist';
 import VendorPinPreview from './pages/VendorPinPreview';
 import VendorPublicPage from './pages/VendorPublicPage';
+import FindVendors from './pages/FindVendors';
 import VendorSignup from './pages/VendorSignup';
 import VendorSetup from './pages/VendorSetup';
 import VendorAccountIntro from './pages/VendorAccountIntro';
@@ -97,6 +98,7 @@ const AuthenticatedApp = () => {
       <Route path="/PrivacyPolicy" element={<PrivacyPolicy />} />
       <Route path="/TermsOfService" element={<TermsOfService />} />
       <Route path="/CommunityGuidelines" element={<CommunityGuidelines />} />
+      <Route path="/vendors" element={<LayoutWrapper currentPageName="FindVendors"><FindVendors /></LayoutWrapper>} />
       <Route path="/VendorPublicPage" element={<LayoutWrapper currentPageName="VendorPublicPage"><VendorPublicPage /></LayoutWrapper>} />
       <Route path="/vendor/:vendorSlug" element={<LayoutWrapper currentPageName="VendorPublicPage"><VendorPublicPage /></LayoutWrapper>} />
       <Route path="/ComingSoon" element={<ComingSoon />} />
@@ -137,6 +139,7 @@ const AuthenticatedApp = () => {
     <Route path="/VendorEventDetail" element={<LayoutWrapper currentPageName="VendorEventDetail"><VendorEventDetail /></LayoutWrapper>} />
     <Route path="/AccountOptions" element={<LayoutWrapper currentPageName="AccountOptions"><AccountOptions /></LayoutWrapper>} />
     <Route path="/VendorPinPreview" element={<LayoutWrapper currentPageName="VendorPinPreview"><VendorPinPreview /></LayoutWrapper>} />
+    <Route path="/vendors" element={<LayoutWrapper currentPageName="FindVendors"><FindVendors /></LayoutWrapper>} />
     <Route path="/VendorPublicPage" element={<LayoutWrapper currentPageName="VendorPublicPage"><VendorPublicPage /></LayoutWrapper>} />
     <Route path="/vendor/:vendorSlug" element={<LayoutWrapper currentPageName="VendorPublicPage"><VendorPublicPage /></LayoutWrapper>} />
     <Route path="/CreateListingUpgradeReturn" element={<LayoutWrapper currentPageName="CreateListingUpgradeReturn"><CreateListingUpgradeReturn /></LayoutWrapper>} />
