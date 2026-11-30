@@ -21,7 +21,7 @@ export default function UserAccountMenuContent({
       </DropdownMenuItem>
       {hasVendorAccount && (
         <DropdownMenuItem onSelect={() => navigate(dashboardPath)} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-[#f0fdfa] transition">
-          <Store className="w-3.5 h-3.5 text-[#5DADA5]" /> Vendor Tools
+          <Store className="w-3.5 h-3.5 text-[#5DADA5]" /> {dashboardPath === "/VendorDashboard" ? "Vendor Dashboard" : "Dashboard"}
         </DropdownMenuItem>
       )}
       {hasAdminProfile && (

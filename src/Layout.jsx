@@ -216,6 +216,13 @@ function LayoutContent({ children, user, setUser }) {
                 </Button>
               </Link>
 
+              <Button asChild size="sm" variant="ghost" className="gap-2 text-white hover:bg-white/10 aria-[current=page]:bg-white/20">
+                <Link to="/vendors" aria-current={location.pathname === "/vendors" ? "page" : undefined}>
+                  <Store className="w-4 h-4" />
+                  Find Vendors
+                </Link>
+              </Button>
+
               {hasVendorAccount && startupPage === "vendor" && (
                 <Button
                   variant={location.pathname === "/VendorDashboard" || location.pathname === "/LeagueTeamDashboard" ? "secondary" : "ghost"}
@@ -224,7 +231,7 @@ function LayoutContent({ children, user, setUser }) {
                   className={`gap-2 ${location.pathname === "/VendorDashboard" || location.pathname === "/LeagueTeamDashboard" ? "bg-white/20 text-white hover:bg-white/30" : "text-white hover:bg-white/10"}`}
                 >
                   <Store className="w-4 h-4" />
-                  <span>Dashboard</span>
+                  <span>Vendor Dashboard</span>
                 </Button>
               )}
 

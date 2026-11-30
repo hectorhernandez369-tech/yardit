@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import React, { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,9 @@ export default function ComingSoonActionPills() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-center gap-3">
+        <Button asChild className="h-11 rounded-full bg-[#2C4F4E] px-5 font-bold text-white hover:bg-[#203c3b]">
+          <Link to="/vendors">Find Vendors</Link>
+        </Button>
         {canInstallApp && !isStandaloneInstalled() && (
           <Button
             type="button"

@@ -164,7 +164,7 @@ export default function VendorPublicPreview({ account, pins, checkIns, updates, 
               })}
             </div>
           ) : (
-            <p className="text-sm text-slate-600">No live locations right now. Check in a pin to appear on the map.</p>
+            <p className="text-sm text-slate-600">This vendor isn’t checked in right now.</p>
           )}
         </section>
 

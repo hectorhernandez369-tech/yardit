@@ -4,21 +4,28 @@ function validPoint(lat, lng) {
   return Number.isFinite(lat) && Math.abs(lat) <= 90 && Number.isFinite(lng) && Math.abs(lng) <= 180;
 }
 
+export function isCurrentPublicCheckIn(checkIn, timestamp) {
+  return !!checkIn && checkIn.status === 'live' && !!checkIn.vendor_pin_id && !!checkIn.vendor_account_id
+    && Date.parse(checkIn.checkin_start_time) <= timestamp && Date.parse(checkIn.checkin_end_time) > timestamp
+    && validPoint(checkIn.checkin_latitude, checkIn.checkin_longitude);
+}
+
+export function liveCheckInWindow(timestamp) {
+  const now = new Date(timestamp).toISOString();
+  return { status: 'live', checkin_start_time: { $lte: now }, checkin_end_time: { $gt: now } };
+}
+
 export async function getPublicAlertStop(entities, checkInId) {
   if (typeof checkInId !== 'string' || !checkInId) return null;
   const [checkIn] = await entities.VendorPinCheckIn.filter({ id: checkInId }, '-created_date', 1);
   const timestamp = Date.now();
-  const now = new Date(timestamp).toISOString();
-  if (!checkIn || checkIn.status !== 'live' || !checkIn.vendor_pin_id || !checkIn.vendor_account_id ||
-      !(Date.parse(checkIn.checkin_start_time) <= timestamp && Date.parse(checkIn.checkin_end_time) > timestamp) ||
-      !validPoint(checkIn.checkin_latitude, checkIn.checkin_longitude)) return null;
+  if (!isCurrentPublicCheckIn(checkIn, timestamp)) return null;
 
   const [[pin], [vendor], [latest]] = await Promise.all([
     entities.VendorPin.filter({ id: checkIn.vendor_pin_id, vendor_account_id: checkIn.vendor_account_id }, '-created_date', 1),
     entities.VendorAccount.filter({ id: checkIn.vendor_account_id }, '-created_date', 1),
     entities.VendorPinCheckIn.filter({
-      vendor_pin_id: checkIn.vendor_pin_id, vendor_account_id: checkIn.vendor_account_id, status: 'live',
-      checkin_start_time: { $lte: now }, checkin_end_time: { $gt: now },
+      vendor_pin_id: checkIn.vendor_pin_id, vendor_account_id: checkIn.vendor_account_id, ...liveCheckInWindow(timestamp),
     }, '-created_date', 1),
   ]);
   if (!pin || !vendor || pin.is_active === false || vendor.is_active === false || latest?.id !== checkInId) return null;
