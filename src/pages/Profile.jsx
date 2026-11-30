@@ -14,6 +14,7 @@ import ResidentialBillingList from "../components/billing/ResidentialBillingList
 import { getTransactionListingId, isResidentialTransaction } from "@/components/billing/residentialBillingUtils";
 import ProfileCoinsSummary from "../components/profile/ProfileCoinsSummary";
 import MyCoinsPanel from "../components/jth/MyCoinsPanel";
+import VendorSubscriptionManager from "@/components/notifications/VendorSubscriptionManager";
 import SavedListingsTab from "../components/profile/SavedListingsTab";
 import { Bookmark } from "lucide-react";
 import { getTrustStatus } from "@/lib/trustActions";
@@ -246,7 +247,7 @@ export default function ProfilePage() {
               <User className="w-4 h-4" />
               <span className="hidden sm:inline">Info</span>
             </TabsTrigger>
-            <TabsTrigger value="saved" className="gap-2">
+            <TabsTrigger value="saved" aria-label="Saved" className="gap-2">
               <Bookmark className="w-4 h-4" />
               <span className="hidden sm:inline">Saved</span>
             </TabsTrigger>
@@ -269,7 +270,11 @@ export default function ProfilePage() {
             <UserInfoSection user={user} setUser={setUser} addressEditSignal={addressEditSignal} />
           </TabsContent>
 
-          <TabsContent value="saved">
+          <TabsContent value="saved" className="space-y-4">
+            <Card>
+              <CardHeader><CardTitle>Vendors you follow</CardTitle></CardHeader>
+              <CardContent><VendorSubscriptionManager user={user} /></CardContent>
+            </Card>
             <SavedListingsTab user={user} />
           </TabsContent>
 

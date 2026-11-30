@@ -128,7 +128,7 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
       <AlertsPushGroup pref={pref} onGroupChange={(value) => guardedToggle("alerts_push_enabled", value)} onItemChange={guardedToggle} disabled={pushBusy} />
       <PushCategoryRow title="Listings Near Me" description="Get push alerts when new yard sales, neighborhood sales, or events appear near your verified address." checked={pref.listings_near_me_push_enabled} disabled={pushBusy} onCheckedChange={(value) => guardedToggle("listings_near_me_push_enabled", value)} radius={pref.listings_near_me_radius_miles} onRadiusChange={(value) => saveMutation.mutate({ listings_near_me_radius_miles: value })} note={!verifiedAddress ? "Requires a verified address." : ""} />
       <PushCategoryRow title="Vendor Check-Ins Near Me" description="Get push alerts when vendors check in near your verified address." checked={pref.vendor_near_me_push_enabled} disabled={pushBusy} onCheckedChange={(value) => guardedToggle("vendor_near_me_push_enabled", value)} radius={pref.vendor_near_me_radius_miles} onRadiusChange={(value) => saveMutation.mutate({ vendor_near_me_radius_miles: value })} note={!verifiedAddress ? "Requires a verified address." : ""} />
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><h4 className="mb-2 font-bold text-[#2C4F4E]">Vendor Subscriptions</h4><VendorSubscriptionManager user={user} /></div>
+      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><h4 className="mb-2 font-bold text-[#2C4F4E]">Vendors you follow</h4><VendorSubscriptionManager user={user} /></div>
     </CardContent>
   </Card>;
 }

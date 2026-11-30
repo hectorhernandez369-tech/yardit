@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -21,7 +21,7 @@ function formatResult(r) {
   return { street, city, state, zip, formatted: r.display_name, lat: parseFloat(r.lat), lng: parseFloat(r.lon) };
 }
 
-export default function AddressSearchField({ value, onSelect }) {
+export default function AddressSearchField({ value, onSelect, placeholder = "Search address (e.g. 874 Ash St, Lindsay)" }) {
   const [query, setQuery] = useState(value || "");
   const [isSearching, setIsSearching] = useState(false);
   const [candidates, setCandidates] = useState([]);
@@ -67,13 +67,14 @@ export default function AddressSearchField({ value, onSelect }) {
     <div className="space-y-2">
       <div className="flex gap-2">
         <Input
-          placeholder="Search address (e.g. 874 Ash St, Lindsay)"
+          aria-label={placeholder}
+          placeholder={placeholder}
           value={query}
           onChange={e => { setQuery(e.target.value); setSelected(false); }}
           onKeyDown={handleKeyDown}
           className="flex-1"
         />
-        <Button variant="outline" size="icon" onClick={handleSearch} disabled={isSearching} className="shrink-0">
+        <Button type="button" aria-label="Search locations" variant="outline" size="icon" onClick={handleSearch} disabled={isSearching} className="shrink-0">
           {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
         </Button>
       </div>

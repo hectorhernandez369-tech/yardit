@@ -1,4 +1,7 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.64';
+import { v5 as uuidv5 } from 'npm:uuid@13.0.2';
+import { getPublicAlertStop, matchingVendorAlert, vendorAlertContent, allMatching } from '../../shared/vendorCheckInAlerts.ts';
+import { preferredVendorFollow } from '../../shared/vendorAlertArea.ts';
 
 const ONESIGNAL_APP_ID = "44d72407-6c94-4258-95f7-fd22c3157040";
 const PUSH_TYPES = new Set([
@@ -110,16 +113,38 @@ function notificationAssetUrl(path: string) {
   return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-async function sendOneSignal(subscriptionId, title, message, url) {
+async function currentVendorPush(entities, notification, userId, pref) {
+  const stop = await getPublicAlertStop(entities, notification.related_entity_id);
+  if (!stop || stop.vendor.id !== notification.metadata?.vendor_account_id) return null;
+  const [[user], follows] = await Promise.all([
+    entities.User.filter({ id: userId }, '-created_date', 1),
+    allMatching(entities.VendorNotificationSubscription, { user_id: userId, vendor_account_id: stop.vendor.id }),
+  ]);
+  // Do not send an old subscription alert after an unfollow, a radius change, or a closed stop.
+  const match = notification.type === 'vendor_subscription'
+    ? matchingVendorAlert(stop, user, preferredVendorFollow(follows), null)
+    : matchingVendorAlert(stop, user, null, pref);
+  if (!match) return null;
+  const content = vendorAlertContent(stop, match);
+  return {
+    ...content,
+    deep_link: notificationAssetUrl(content.deep_link),
+    idempotencyKey: uuidv5(`https://yardit.app/vendor-alert/${stop.checkIn.id}/${userId}`, uuidv5.URL),
+  };
+}
+
+async function sendOneSignal(subscriptionId, title, message, url, idempotencyKey = '') {
   const rawApiKey = Deno.env.get('ONESIGNAL_REST_API_KEY');
   if (!rawApiKey) throw new Error('OneSignal API key is not configured.');
   const apiKey = rawApiKey.trim().replace(/^Basic\s+/i, '').replace(/^Key\s+/i, '');
   const response = await fetch('https://api.onesignal.com/notifications', {
     method: 'POST',
+    signal: AbortSignal.timeout(30_000),
     headers: { 'Content-Type': 'application/json; charset=utf-8', Authorization: `Key ${apiKey}` },
     body: JSON.stringify({
       app_id: ONESIGNAL_APP_ID,
       include_subscription_ids: [subscriptionId],
+      ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
       headings: { en: title },
       contents: { en: message },
       chrome_web_icon: notificationAssetUrl('/yardit-notification-icon-192.png'),
@@ -128,7 +153,7 @@ async function sendOneSignal(subscriptionId, title, message, url) {
     })
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(JSON.stringify(result.errors || result.error || result));
+  if (!response.ok || (idempotencyKey && !result.id)) throw new Error(JSON.stringify(result.errors || result.error || result));
   return result;
 }
 
@@ -147,7 +172,22 @@ Deno.serve(async (req) => {
     }
 
     const payload = await req.json();
-    const notification = payload.data || payload.notification || payload;
+    let notification = payload.data || payload.notification || payload;
+    const entityId = payload.entity_id || payload.event?.entity_id;
+    if (typeof entityId === 'string' && !notification.id) {
+      const [stored] = await base44.asServiceRole.entities.Notification.filter({ id: entityId }, '-created_date', 1);
+      if (!stored) return Response.json({ skipped: true, reason: 'Notification unavailable' });
+      notification = stored;
+    }
+    const vendorPush = ['vendor_checkin', 'vendor_subscription'].includes(notification.type);
+    if (vendorPush) {
+      const actor = await base44.auth.me().catch(() => null);
+      if (actor?.role !== 'admin') return Response.json({ error: 'Workflow access required' }, { status: actor ? 403 : 401 });
+      if (typeof notification.id !== 'string') return Response.json({ skipped: true });
+      const [stored] = await base44.asServiceRole.entities.Notification.filter({ id: notification.id }, '-created_date', 1);
+      if (!stored || stored.type !== notification.type) return Response.json({ skipped: true });
+      notification = stored;
+    }
     const userId = notification.user_id || notification.userId;
     if (!userId) return Response.json({ skipped: true, reason: 'No user id' });
 
@@ -173,7 +213,14 @@ Deno.serve(async (req) => {
     const subscriptionId = subscriptions[0]?.onesignal_subscription_id;
     if (!subscriptionId) return Response.json({ skipped: true, reason: 'No active push subscription' });
 
-    await sendOneSignal(subscriptionId, String(notification.title || 'Yardit notification').slice(0, 80), String(notification.message || '').slice(0, 180), notification.deep_link || notification.metadata?.url || '');
+    let content = notification;
+    let idempotencyKey = '';
+    if (vendorPush) {
+      content = await currentVendorPush(base44.asServiceRole.entities, notification, userId, pref);
+      if (!content) return Response.json({ skipped: true, reason: 'Check-in or nearby alert is no longer active' });
+      idempotencyKey = content.idempotencyKey;
+    }
+    await sendOneSignal(subscriptionId, String(content.title || 'Yardit notification').slice(0, 80), String(content.message || '').slice(0, 180), content.deep_link || content.metadata?.url || '', idempotencyKey);
     await base44.asServiceRole.entities.PushNotificationDeliveryLog.create({ user_id: userId, notification_id: historyNotificationId, notification_type: type, source_type: notification.related_entity_type, source_id: notification.related_entity_id, push_sent: true, push_sent_at: new Date().toISOString(), onesignal_player_id: subscriptionId, dedupe_key: dedupeKey });
     return Response.json({ success: true, history_notification_id: historyNotificationId });
   } catch (error) {

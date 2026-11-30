@@ -1,68 +1,69 @@
-import React, { useEffect, useState } from "react";
-import { Bell, Loader2 } from "lucide-react";
+import React, { useState } from "react";
+import { Bell, Heart } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { base44 } from "@/api/base44Client";
-import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
-import { enableOneSignalPush, getBrowserPushStatus, getOneSignalSubscriptionId, PUSH_RADIUS_OPTIONS } from "@/lib/pushNotifications";
-import { hasVerifiedPrimaryAddress } from "@/lib/trustActions";
+import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/AuthContext";
+import { manageVendorFollow } from "@/lib/vendorFollows";
+import VendorAlertSettings from "./VendorAlertSettings";
 
 export default function VendorNotifyButton({ account }) {
+  const { user, isAuthenticated, isLoadingAuth, navigateToLogin } = useAuth();
+  const shopper = isAuthenticated ? user : null;
   const queryClient = useQueryClient();
-  const [user, setUser] = useState(null);
-  const [radius, setRadius] = useState(2);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => { base44.auth.me().then(setUser).catch(() => setUser(null)); }, []);
-
-  const { data: subscription } = useQuery({
-    queryKey: ["vendorNotifySubscription", user?.id, account?.id],
-    queryFn: async () => (await base44.entities.VendorNotificationSubscription.filter({ user_id: user.id, vendor_account_id: account.id }))[0] || null,
-    enabled: !!user?.id && !!account?.id,
+  const [editing, setEditing] = useState(false);
+  const queryKey = ["vendorFollow", shopper?.id, account.id];
+  const owner = !!shopper && (account.owner_user_id === shopper.id || (!!shopper.email && account.owner_email === shopper.email));
+  const state = useQuery({
+    queryKey,
+    enabled: !!shopper?.id && !owner,
+    queryFn: async () => (await manageVendorFollow("get", { vendor_account_id: account.id })).subscription,
   });
+  const subscription = state.data;
+  const following = !!subscription?.is_following;
+  const alertsOn = !!subscription?.subscription_enabled;
 
-  useEffect(() => { if (subscription?.radius_miles) setRadius(subscription.radius_miles); }, [subscription?.radius_miles]);
-
-  const saveMutation = useMutation({
-    mutationFn: async (data) => subscription?.id ? base44.entities.VendorNotificationSubscription.update(subscription.id, data) : base44.entities.VendorNotificationSubscription.create(data),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["vendorNotifySubscription", user?.id, account?.id] }),
+  const update = useMutation({
+    mutationFn: ({ action, ...fields }) => manageVendorFollow(action, { vendor_account_id: account.id, ...fields }),
+    onSuccess: ({ subscription: saved }) => {
+      queryClient.setQueryData(queryKey, saved);
+      queryClient.invalidateQueries({ queryKey: ["vendorFollows", shopper.id] });
+    },
   });
-
-  const handleSave = async () => {
-    if (!user) { await base44.auth.redirectToLogin(window.location.href); return; }
-    if (account.owner_user_id === user.id || account.owner_email === user.email) { toast.error("You already manage this vendor account."); return; }
-    if (!hasVerifiedPrimaryAddress(user)) { localStorage.setItem("yardit_pending_vendor_subscription", JSON.stringify({ vendor_account_id: account.id, radius_miles: radius, return_to: window.location.href })); toast.error("Please verify your address first."); window.location.href = "/Profile"; return; }
-    setBusy(true);
-    const status = getBrowserPushStatus();
-    let subscriptionId = await getOneSignalSubscriptionId();
-    if (status !== "enabled" || !subscriptionId) {
-      const result = await enableOneSignalPush({ userId: user.id });
-      if (result.status !== "enabled") {
-        setBusy(false);
-        const message = result.status === "needs_install" ? "Install Yardit to your Home Screen first, then open the installed app and try again." : result.status === "blocked" ? "Notifications are blocked in your browser or device settings." : result.status === "unsupported" ? "Push notifications are not supported by this browser or device." : "Push notifications are not enabled on this device.";
-        toast.error(message);
-        return;
-      }
-      subscriptionId = result.subscriptionId || await getOneSignalSubscriptionId();
+  const needsLogin = () => {
+    if (shopper) return false;
+    navigateToLogin(window.location.href);
+    return true;
+  };
+  const toggleFollow = async () => {
+    if (needsLogin()) return;
+    try {
+      await update.mutateAsync({ action: following ? "unfollow" : "follow" });
+      toast.success(following ? "Removed from Following. Nearby alerts are off." : "Saved to Following.");
+    } catch {
+      toast.error("Could not update Following. Please try again.");
     }
-    if (subscriptionId) {
-      const existingPushRows = await base44.entities.PushSubscription.filter({ user_id: user.id });
-      const pushData = { user_id: user.id, onesignal_subscription_id: subscriptionId, permission_status: "enabled", is_active: true, user_agent: navigator.userAgent, updated_at: new Date().toISOString() };
-      if (existingPushRows[0]) await base44.entities.PushSubscription.update(existingPushRows[0].id, pushData);
-      else await base44.entities.PushSubscription.create({ ...pushData, created_at: new Date().toISOString() });
-    }
-    await saveMutation.mutateAsync({ user_id: user.id, vendor_account_id: account.id, radius_miles: radius, subscription_enabled: true, created_at: subscription?.created_at || new Date().toISOString(), updated_at: new Date().toISOString() });
-    setBusy(false);
-    toast.success("Vendor nearby alerts saved");
   };
 
-  const active = subscription?.subscription_enabled !== false && !!subscription;
-  return <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#5DADA5]/30 bg-[#E9FFFB] p-3">
-    <Button type="button" onClick={handleSave} disabled={busy} className="rounded-full bg-[#5DADA5] text-white hover:bg-[#4A9B93]"><Bell className="h-4 w-4" /> {busy && <Loader2 className="h-4 w-4 animate-spin" />} Notify Me When Nearby</Button>
-    <select value={radius} onChange={(e) => setRadius(Number(e.target.value))} className="rounded-full border border-[#2C4F4E]/20 bg-white px-3 py-2 text-sm">
-      {PUSH_RADIUS_OPTIONS.map((miles) => <option key={miles} value={miles}>{miles} mile{miles !== 1 ? "s" : ""}</option>)}
-    </select>
-    {active && <Button type="button" variant="outline" onClick={() => saveMutation.mutate({ subscription_enabled: false, updated_at: new Date().toISOString() })} className="rounded-full">Unsubscribe</Button>}
-    <p className="w-full text-xs text-[#2C4F4E]">Choose how close this vendor should be before Yardit sends you a push alert.</p>
-  </div>;
+  if (state.isError && !state.data) {
+    return <p role="alert" className="text-sm text-slate-700">Couldn’t load your follow settings. <button type="button" className="underline" onClick={() => state.refetch()}>Try again</button></p>;
+  }
+  const disabled = owner || isLoadingAuth || state.isLoading || update.isPending;
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" variant={following ? "secondary" : "outline"} aria-pressed={following} disabled={disabled}
+        title={following ? "Unfollow this business and stop its alerts" : "Save this business to Following"}
+        onClick={toggleFollow} className="min-h-11 rounded-full border-[#2C4F4E]/30 text-[#2C4F4E]">
+        <Heart className={following ? "fill-current" : ""} /> {following ? "Following" : "Follow"}
+      </Button>
+      <Button type="button" variant="outline" disabled={disabled} onClick={() => { if (!needsLogin()) setEditing(true); }}
+        className="min-h-11 rounded-full border-[#2C4F4E]/30 text-[#2C4F4E]">
+        <Bell /> {alertsOn ? "Manage nearby alerts" : "Notify me when nearby"}
+      </Button>
+      {editing && shopper && (
+        <VendorAlertSettings user={shopper} subscription={subscription} businessName={account.business_name}
+          onSave={(fields) => update.mutateAsync({ action: "set_alerts", ...fields })} onClose={() => setEditing(false)} />
+      )}
+    </div>
+  );
 }

@@ -66,10 +66,7 @@ Deno.serve(async (req) => {
       } }
     ));
 
-    await runIfEntityExists(() => base44.asServiceRole.entities.VendorNotificationSubscription.updateMany(
-      { user_id: userId },
-      { $set: { subscription_enabled: false, updated_at: now } }
-    ));
+    await base44.asServiceRole.entities.VendorNotificationSubscription.deleteMany({ user_id: userId });
 
     await runIfEntityExists(() => base44.asServiceRole.entities.SavedListing.deleteMany({ user_id: userId }));
     await runIfEntityExists(() => base44.asServiceRole.entities.SavedNeighborhood.deleteMany({ user_id: userId }));

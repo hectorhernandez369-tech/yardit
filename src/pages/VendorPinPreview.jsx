@@ -82,6 +82,10 @@ function ClickToMove({ gpsLocation, onMove, onMoveEnd }) {
   return null;
 }
 
+function isCurrentCheckIn(item) {
+  return ["live", "paused"].includes(item?.status) && Date.parse(item.checkin_end_time) > Date.now();
+}
+
 export default function VendorPinPreview() {
   const navigate = useNavigate();
   const params = new URLSearchParams(window.location.search);
@@ -116,9 +120,8 @@ export default function VendorPinPreview() {
         base44.entities.VendorAccount.filter({ id: accountId }),
         base44.entities.VendorPinCheckIn.filter({ vendor_pin_id: pinId }, "-created_date"),
       ]);
-      const activeCheckIn = checkInId
-        ? checkIns.find((item) => item.id === checkInId)
-        : checkIns.find((item) => ["live", "paused"].includes(item.status)) || checkIns[0];
+      const requested = checkInId && checkIns.find((item) => item.id === checkInId);
+      const activeCheckIn = isCurrentCheckIn(requested) ? requested : checkIns.find(isCurrentCheckIn);
 
       setUser(currentUser);
       setPin(pins[0] || null);
@@ -135,7 +138,7 @@ export default function VendorPinPreview() {
         setPinLocation({ lat: activeCheckIn.checkin_latitude, lng: activeCheckIn.checkin_longitude });
       }
 
-      if (activeCheckIn?.checkin_end_time) {
+      if (isCurrentCheckIn(activeCheckIn)) {
         const savedEnd = new Date(activeCheckIn.checkin_end_time);
         setSelectedHours("custom");
         setCustomEndTime(`${String(savedEnd.getHours()).padStart(2, "0")}:${String(savedEnd.getMinutes()).padStart(2, "0")}`);
@@ -247,8 +250,16 @@ export default function VendorPinPreview() {
 
   const startCheckIn = async () => {
     if (!pinLocation || !account || !pin) return toast.error("Set your pin location first.");
+    const liveExisting = isCurrentCheckIn(latestCheckIn);
+    if (liveExisting && getDistanceMeters(pinLocation, {
+      lat: latestCheckIn.checkin_latitude, lng: latestCheckIn.checkin_longitude,
+    }) > MAX_DISTANCE_METERS) {
+      toast.error("Moving to a new stop? End this check-in on your dashboard, then check in at your new location.", {
+        action: { label: "My trucks", onClick: () => navigate("/VendorDashboard?tab=pins") },
+      });
+      return;
+    }
     setSaving(true);
-    const liveExisting = latestCheckIn && ["live", "paused"].includes(latestCheckIn.status);
     const start = liveExisting && latestCheckIn.checkin_start_time ? new Date(latestCheckIn.checkin_start_time) : new Date();
     const end = endDate;
     const payload = {
@@ -265,17 +276,22 @@ export default function VendorPinPreview() {
       status: "live",
     };
 
-    if (pin.pin_icon_style !== iconStyle) {
-      await base44.entities.VendorPin.update(pin.id, { pin_icon_style: iconStyle });
+    try {
+      if (pin.pin_icon_style !== iconStyle) {
+        await base44.entities.VendorPin.update(pin.id, { pin_icon_style: iconStyle });
+      }
+      const saved = liveExisting
+        ? await base44.entities.VendorPinCheckIn.update(latestCheckIn.id, payload)
+        : await base44.entities.VendorPinCheckIn.create(payload);
+      setLatestCheckIn(saved);
+      await base44.functions.invoke("syncPublicMapRecord", { recordType: "vendor_pin_checkin", recordId: saved.id });
+      toast.success(liveExisting ? "Pin updated" : "Pin location is live");
+      navigate("/VendorDashboard");
+    } catch {
+      toast.error("Couldn’t finish updating your pin. Please try again.");
+    } finally {
+      setSaving(false);
     }
-
-    const saved = liveExisting
-      ? await base44.entities.VendorPinCheckIn.update(latestCheckIn.id, payload)
-      : await base44.entities.VendorPinCheckIn.create(payload);
-
-    await base44.functions.invoke("syncPublicMapRecord", { recordType: "vendor_pin_checkin", recordId: liveExisting ? latestCheckIn.id : saved.id });
-    toast.success(liveExisting ? "Pin updated" : "Pin location is live");
-    navigate("/VendorDashboard");
   };
 
   if (loading) {
@@ -399,7 +415,7 @@ export default function VendorPinPreview() {
               <Input type="time" value={customEndTime} onChange={(e) => setCustomEndTime(e.target.value)} className="rounded-xl" />
             )}
             <Button onClick={startCheckIn} disabled={saving || !pinLocation} className="w-full rounded-xl bg-[#F4A849] hover:bg-[#E39635] text-[#2C4F4E]">
-              {saving ? (latestCheckIn && ["live", "paused"].includes(latestCheckIn.status) ? "Updating..." : "Going live...") : (latestCheckIn && ["live", "paused"].includes(latestCheckIn.status) ? "Update Now" : "Confirm Live Pin")}
+              {saving ? (isCurrentCheckIn(latestCheckIn) ? "Updating..." : "Going live...") : (isCurrentCheckIn(latestCheckIn) ? "Update Now" : "Confirm Live Pin")}
             </Button>
           </CardContent></Card>
         </div>
