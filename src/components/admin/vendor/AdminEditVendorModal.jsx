@@ -10,6 +10,8 @@ import { base44 } from "@/api/base44Client";
 import { toast } from "sonner";
 import { Loader2, Upload } from "lucide-react";
 
+import { formatAccountType } from "./accountTypeLabels";
+
 const normalizeAccountType = (value) => value || "vendor";
 
 export default function AdminEditVendorModal({ open, onClose, account, adminUser, onSaved }) {
@@ -36,16 +38,20 @@ export default function AdminEditVendorModal({ open, onClose, account, adminUser
     event.target.value = "";
   };
 
+  const oldOrganizationType = normalizeAccountType(account?.organization_type);
+  const newOrganizationType = normalizeAccountType(form.organization_type);
+  const typeChanged = oldOrganizationType !== newOrganizationType;
+  const typeOnly = typeChanged && Object.keys(form).every(
+    (key) => key === "organization_type" || form[key] === account?.[key]
+  );
+
   const handleSave = async () => {
-    if (!form.business_name?.trim() || !form.owner_email?.trim()) {
+    if (!typeOnly && (!form.business_name?.trim() || !form.owner_email?.trim())) {
       toast.error("Business name and owner email are required.");
       return;
     }
 
-    const oldOrganizationType = normalizeAccountType(account?.organization_type);
-    const newOrganizationType = normalizeAccountType(form.organization_type);
-
-    if (oldOrganizationType !== newOrganizationType) {
+    if (typeChanged) {
       setConfirmAccountTypeChangeOpen(true);
       return;
     }
@@ -62,7 +68,7 @@ export default function AdminEditVendorModal({ open, onClose, account, adminUser
       form.business_zip_code,
     ].filter(Boolean).join(", ");
 
-    const payload = {
+    const payload = typeOnly ? { organization_type: newOrganizationType } : {
       business_name: form.business_name.trim(),
       vendor_display_name: form.vendor_display_name || form.business_name.trim(),
       legal_business_name: form.legal_business_name || form.business_name.trim(),
@@ -83,18 +89,21 @@ export default function AdminEditVendorModal({ open, onClose, account, adminUser
       business_zip_code: form.business_zip_code,
       business_address: businessAddress,
       location: businessAddress || form.location,
-      vendor_tier: form.vendor_tier || "free",
-      subscription_status: form.subscription_status || "active",
+      ...(form.vendor_tier !== account?.vendor_tier && { vendor_tier: form.vendor_tier }),
+      ...(form.subscription_status !== account?.subscription_status && { subscription_status: form.subscription_status }),
       vendor_setup_status: form.vendor_setup_status || "setup_required",
       is_active: form.is_active !== false,
     };
 
-    await base44.entities.VendorAccount.update(account.id, payload);
+    try {
+      await base44.entities.VendorAccount.update(account.id, payload);
+    } catch {
+      setSaving(false);
+      toast.error("Could not save the account changes. Please try again.");
+      return;
+    }
 
-    const oldOrganizationType = normalizeAccountType(account?.organization_type);
-    const newOrganizationType = normalizeAccountType(payload.organization_type);
-
-    if (oldOrganizationType !== newOrganizationType) {
+    if (typeChanged) {
       await base44.entities.AdminAuditLog.create({
         user_id: adminUser?.id,
         admin_employee_id: adminUser?.employee_id || adminUser?.email || adminUser?.id || "unknown",
@@ -109,10 +118,10 @@ export default function AdminEditVendorModal({ open, onClose, account, adminUser
           updated_by_admin_email: adminUser?.email || null,
           updated_at: new Date().toISOString(),
         }),
-      });
+      }).catch(() => toast.warning("Account updated, but the audit entry could not be saved."));
     }
 
-    toast.success("Vendor account updated");
+    toast.success("Account updated");
     setSaving(false);
     await onSaved?.();
     onClose();
@@ -122,8 +131,8 @@ export default function AdminEditVendorModal({ open, onClose, account, adminUser
     <Dialog open={open} onOpenChange={(value) => !value && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto rounded-2xl">
         <DialogHeader>
-          <DialogTitle>Edit Vendor Account</DialogTitle>
-          <p className="text-sm text-slate-500">Update the vendor account details shown in Admin and on the public vendor page.</p>
+          <DialogTitle>Edit Business Account</DialogTitle>
+          <p className="text-sm text-slate-500">Manage the business profile and account settings.</p>
         </DialogHeader>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -155,7 +164,10 @@ export default function AdminEditVendorModal({ open, onClose, account, adminUser
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="vendor">Vendor</SelectItem>
-                <SelectItem value="league_team">League / Team</SelectItem>
+                <SelectItem value="event_organizer">Event Organizer</SelectItem>
+                {!["vendor", "event_organizer"].includes(oldOrganizationType) && (
+                  <SelectItem value={oldOrganizationType}>{formatAccountType(oldOrganizationType)} (current)</SelectItem>
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -274,13 +286,8 @@ export default function AdminEditVendorModal({ open, onClose, account, adminUser
             <AlertDialogHeader>
               <AlertDialogTitle>Change Account Type?</AlertDialogTitle>
               <AlertDialogDescription>
-                Changing the account type will change which dashboard and features this account can access.
-                <br /><br />
-                No account data will be deleted.
-                <br /><br />
-                Vendor Events, League data, billing, ownership, and history remain stored.
-                <br /><br />
-                Continue?
+                Change {form.business_name || "this account"} from {formatAccountType(oldOrganizationType)} to {formatAccountType(newOrganizationType)}?
+                The account keeps its ID, memberships, and linked events.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

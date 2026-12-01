@@ -17,6 +17,7 @@ import {
   getOrganizerDashboardType,
   getOrganizerTypeConfig,
 } from "@/components/organizer/OrganizerAccountSwitcher";
+import { formatAccountType } from "./accountTypeLabels";
 import { canAdminPreviewOrganization } from "@/lib/canAdminPreviewOrganization";
 
 const TIER_COLORS = {
@@ -40,7 +41,7 @@ function canApplyPromo(user) {
   return canAdminPreviewOrganization(user) || role === "supervisor";
 }
 
-const getAccountType = (account) => getOrganizerDashboardType(account) === "league_team" ? "league_team" : "vendor";
+const getAccountType = (account) => account.organization_type || "vendor";
 
 const getAdminDashboardPath = (account) => {
   if (!account?.id) return null;
@@ -91,6 +92,7 @@ export default function VendorAccountsTable({ user }) {
   const eventCountByAccount = {};
   events.forEach(e => { eventCountByAccount[e.organizer_business_id] = (eventCountByAccount[e.organizer_business_id] || 0) + 1; });
 
+  const accountTypes = [...new Set(["vendor", "event_organizer", ...accounts.map(getAccountType)])];
   const filtered = accounts.filter(a => {
     if (accountTypeFilter !== "all" && getAccountType(a) !== accountTypeFilter) return false;
     if (!search.trim()) return true;
@@ -140,8 +142,9 @@ export default function VendorAccountsTable({ user }) {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All</SelectItem>
-            <SelectItem value="vendor">Vendor</SelectItem>
-            <SelectItem value="league_team">League / Team</SelectItem>
+            {accountTypes.map((type) => (
+              <SelectItem key={type} value={type}>{formatAccountType(type)}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
         {isMasterAdmin && (
@@ -186,8 +189,8 @@ export default function VendorAccountsTable({ user }) {
                       <Badge className={STATUS_COLORS[account.subscription_status] || "bg-slate-100 text-slate-700"} variant="outline">
                         {account.subscription_status || "unknown"}
                       </Badge>
-                      <Badge className={getAccountType(account) === "league_team" ? "bg-blue-100 text-blue-800" : "bg-amber-100 text-amber-800"}>
-                        {getAccountType(account) === "league_team" ? "League / Team" : "Vendor"}
+                      <Badge variant="outline">
+                        {formatAccountType(getAccountType(account))}
                       </Badge>
                       {account.is_active === false && (
                         <Badge className="bg-red-100 text-red-800">Inactive</Badge>
@@ -227,12 +230,12 @@ export default function VendorAccountsTable({ user }) {
                     >
                       <Pencil className="w-3.5 h-3.5" /> Edit
                     </Button>
-                    {getAccountType(account) !== "league_team" && (
+                    {!["league", "team", "league_team"].includes(getAccountType(account)) && (
                       <Button
                         size="sm"
                         variant="outline"
                         className="gap-1.5 text-xs"
-                        onClick={() => navigate("/VendorPublicPage?vendorId=" + account.id)}
+                        onClick={() => navigate("/VendorPublicPage?accountId=" + encodeURIComponent(account.id))}
                       >
                         <ExternalLink className="w-3.5 h-3.5" /> View Page
                       </Button>

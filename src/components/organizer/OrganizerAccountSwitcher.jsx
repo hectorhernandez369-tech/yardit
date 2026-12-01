@@ -28,6 +28,11 @@ export const getOrganizerDashboardType = (account) => {
   return ORGANIZATION_TYPE_TO_ORGANIZER_TYPE[account?.organization_type] || account?.organization_type || "vendor_event";
 };
 export const getOrganizerTypeConfig = (accountOrType) => {
+  const organizationType = typeof accountOrType === "string" ? accountOrType : accountOrType?.organization_type;
+  if (organizationType === "event_organizer" || organizationType === "vendor") {
+    const label = organizationType === "event_organizer" ? "Event Organizer" : "Vendor";
+    return { ...ORGANIZER_TYPE_CONFIG.vendor_event, label, shortLabel: label };
+  }
   const type = typeof accountOrType === "string" ? accountOrType : getOrganizerDashboardType(accountOrType);
   return ORGANIZER_TYPE_CONFIG[type] || { label: "Organizer Account", shortLabel: "Organizer", icon: Store, route: "/VendorDashboard", createPath: "/VendorAccountIntro", badgeClass: "bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-100", iconClass: "text-slate-500" };
 };
