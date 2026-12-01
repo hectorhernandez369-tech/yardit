@@ -44,6 +44,14 @@ export default function usePublicVendorDirectory(search, liveOnly, enabled = tru
     refetchOnWindowFocus: true,
   });
 
+  const lastPage = directory.data?.pages.at(-1);
+  const moreNames = enabled && !searching && includeOrganizers && lastPage?.more_name_matches === true && directory.hasNextPage;
+  useEffect(() => {
+    if (moreNames && !directory.isFetching && !directory.isFetchNextPageError) {
+      directory.fetchNextPage({ cancelRefetch: false });
+    }
+  }, [moreNames, directory.isFetching, directory.isFetchNextPageError, directory.fetchNextPage]);
+
   const now = Date.now();
   const vendors = (enabled && !searching && directory.data?.pages.flatMap((page) => page.vendors)) || [];
   const nextExpiry = vendors.reduce((soonest, vendor) => {
@@ -57,5 +65,5 @@ export default function usePublicVendorDirectory(search, liveOnly, enabled = tru
   }, [nextExpiry]);
 
   const visible = liveOnly ? vendors.filter((vendor) => Date.parse(vendor.live_until) > now) : vendors;
-  return { directory, visible, query, now, loading: enabled && (searching || directory.isLoading) };
+  return { directory, visible, query, now, loadingNames: moreNames && !directory.isFetchNextPageError, loading: enabled && (searching || directory.isLoading) };
 }

@@ -4,11 +4,11 @@ import { base44 } from "@/api/base44Client";
 import { isLiveVendorCheckIn } from "@/lib/vendorTiers";
 import { toast } from "sonner";
 
-export default function useVendorPinLink(pinId, checkInId = null) {
+export default function useVendorPinLink(pinId, checkInId = null, searchVisit = null) {
   const [, tick] = useState(0);
   const notice = useRef("");
   const query = useQuery({
-    queryKey: ["publicVendorPinLink", pinId, checkInId],
+    queryKey: ["publicVendorPinLink", pinId, checkInId, searchVisit],
     queryFn: async () => {
       const response = await base44.functions.invoke("getPublicMapData", {
         vendorPinId: pinId,
@@ -37,5 +37,5 @@ export default function useVendorPinLink(pinId, checkInId = null) {
     const key = JSON.stringify([pinId, checkInId, message]);
     if (notice.current !== key) { toast(message); notice.current = key; }
   }, [pinId, checkInId, target, query.isFetchedAfterMount, query.isError]);
-  return { target, loading: !!pinId && !query.isFetchedAfterMount };
+  return { target, unavailable: !!pinId && query.isFetchedAfterMount && query.isSuccess && !target, loading: !!pinId && !query.isFetchedAfterMount };
 }

@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import MapSearchField from "@/components/map/MapSearchField";
 import usePublicVendorDirectory, { vendorDirectoryUrl } from "@/hooks/usePublicVendorDirectory";
 import { buildMapListingOptions, normalizeMapSearch } from "@/lib/mapListingSearch";
-import { rankMapSearchOptions } from "@/lib/mapSearchOptions";
+import { currentSearchCheckIn, rankMapSearchOptions } from "@/lib/mapSearchOptions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MapPin, Calendar, User, ShoppingBag, Plus, Check, Users, Star, Crosshair, Loader2, SlidersHorizontal, X, Map as MapIcon, List } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -388,7 +388,23 @@ export default function HomePage({ mapboxPreview = false }) {
   const vendorLinkParams = new URLSearchParams(location.search);
   const requestedVendorPinId = vendorLinkParams.get("vendorPin") || "";
   const requestedCheckInId = vendorLinkParams.get("vendorCheckIn");
-  const { target: sharedVendorPin, loading: loadingVendorLink } = useVendorPinLink(requestedVendorPinId, requestedCheckInId);
+  const searchAccountId = requestedVendorPinId && location.state?.yarditSearchAccount;
+  const searchVisit = searchAccountId ? location.key : null;
+  const { target: sharedVendorPin, loading: loadingVendorLink, unavailable: pinUnavailable } =
+    useVendorPinLink(requestedVendorPinId, requestedCheckInId, searchVisit);
+  const handledSearchVisit = useRef(null);
+  useEffect(() => {
+    if (!searchVisit || handledSearchVisit.current === searchVisit || (!sharedVendorPin && !pinUnavailable)) return;
+    handledSearchVisit.current = searchVisit;
+    if (pinUnavailable) navigate("/VendorPublicPage?accountId=" + encodeURIComponent(searchAccountId), { replace: true });
+  }, [searchVisit, sharedVendorPin, pinUnavailable, searchAccountId, navigate]);
+
+  const pendingAccount = useRef(null);
+  const [openingAccount, setOpeningAccount] = useState(false);
+  useEffect(() => {
+    setOpeningAccount(false);
+    return () => { pendingAccount.current = null; };
+  }, [location.key]);
   const vendorMarkerRefs = useRef({});
   const [view, setView] = useState("map");
   const [reportTarget, setReportTarget] = useState(null);
@@ -503,7 +519,7 @@ export default function HomePage({ mapboxPreview = false }) {
     setView("map");
     setShowUpcomingWeekend(false);
     setQuickMapFilters((filters) => ({ ...filters, vendors: true }));
-  }, [requestedVendorPinId, requestedCheckInId]);
+  }, [requestedVendorPinId, requestedCheckInId, searchVisit]);
   const mapRef = useRef(null);
 
   // Debug overlay
@@ -996,10 +1012,16 @@ export default function HomePage({ mapboxPreview = false }) {
   const loadingMapRecords = isPublicHomeMode ? fetchingPublicMap && !publicMapData.listings :
     (fetchingListings && !privateListings.length) || (fetchingEvents && !privateVendorEvents.length) ||
     (fetchingHalloween && !privateHalloweenLocations.length);
-  const loadingMatches = vendorResults.loading || (mixedSearch && (loadingMapRecords || (holidaySeason && holidaySearch.isLoading)));
-  // Hold address-only suggestions while a matching Yardit profile could still arrive.
-  const readyOptions = loadingMatches ? rankedOptions.filter((option) => option.rank < 5) : rankedOptions;
-  const searchOptions = readyOptions.slice(0, vendorOnly ? 5 : 12);
+  const loadingAccounts = vendorResults.loading || vendorResults.loadingNames;
+  const loadingMatches = loadingAccounts || (mixedSearch && (loadingMapRecords || (holidaySeason && holidaySearch.isLoading)));
+  const matchingAccounts = rankedOptions.filter((option) => option.nameMatch);
+  // Keep every matching account in the scrollable results, including accounts on later pages.
+  const otherOptions = loadingAccounts ? [] : rankedOptions.filter((option) =>
+    !option.nameMatch && (!loadingMatches || option.rank < 5));
+  const searchOptions = [...matchingAccounts, ...otherOptions.slice(0, vendorOnly ? 5 : 12)];
+  if (vendorResults.directory.isFetchNextPageError) {
+    searchOptions.push({ key: "retry-accounts", type: "retry", label: "Try loading more matching accounts" });
+  }
   if (searchVendors && (vendorResults.directory.hasNextPage || vendorResults.directory.isError ||
       vendorResults.visible.some((account) => !/organizer|league|team/.test(account.organization_type || "")))) {
     searchOptions.push({ key: "directory", type: "directory", label: "View all vendor results" });
@@ -1012,8 +1034,47 @@ export default function HomePage({ mapboxPreview = false }) {
     else if (!searchOptions.length) searchStatus = liveOnly ? "No checked-in vendors match." : vendorOnly ? "No vendors match." : "No matching results.";
   }
 
+  async function openSearchAccount(option) {
+    const selection = Symbol();
+    pendingAccount.current = selection;
+    setOpeningAccount(true);
+    let checkIn = option.liveCheckIn;
+    try {
+      // Resolve by account ID in case it checked in or out after the shopper typed.
+      const { data } = await base44.functions.invoke("getPublicVendorDirectory", { accountId: option.id });
+      if (pendingAccount.current !== selection) return;
+      if (data && Object.hasOwn(data, "account")) {
+        if (!data.account) {
+          toast("This account is no longer available.");
+          return;
+        }
+        checkIn = data.account.live_checkin;
+      }
+    } catch { /* A cached live stop is revalidated by the map before opening. */ }
+    finally {
+      if (pendingAccount.current === selection) setOpeningAccount(false);
+    }
+    if (pendingAccount.current !== selection) return;
+    const stop = currentSearchCheckIn(checkIn, Date.now());
+    if (!stop) {
+      navigate("/VendorPublicPage?accountId=" + encodeURIComponent(option.id));
+      return;
+    }
+    setSearchQuery(option.label);
+    setSelectedListingId(null);
+    setActiveFocusListing(null);
+    const params = new URLSearchParams({ vendorPin: stop.vendor_pin_id, vendorCheckIn: stop.id });
+    navigate({ pathname: location.pathname, search: params.toString() }, { state: { yarditSearchAccount: option.id } });
+  }
+
   function selectSearchOption(option) {
+    pendingAccount.current = null;
+    setOpeningAccount(false);
     setSubmittedSearch(null);
+    if (option.type === "retry") {
+      vendorResults.directory.fetchNextPage();
+      return;
+    }
     setShowSearchSuggestions(false);
     if (["vendor", "directory", "event", "holiday"].includes(option.type)) {
       try {
@@ -1022,7 +1083,7 @@ export default function HomePage({ mapboxPreview = false }) {
         }));
       } catch { /* Navigation also works without storage. */ }
       if (option.type === "directory") navigate(vendorDirectoryUrl(searchQuery, liveOnly));
-      else if (option.type === "vendor") navigate("/VendorPublicPage?accountId=" + encodeURIComponent(option.id));
+      else if (option.type === "vendor") openSearchAccount(option);
       else if (option.type === "event") navigate("/VendorEventPublicPage?id=" + encodeURIComponent(option.id));
       else navigate("/HolidayLightsDetail?id=" + encodeURIComponent(option.id));
       return;
@@ -1061,8 +1122,7 @@ export default function HomePage({ mapboxPreview = false }) {
       setSubmittedSearch(null);
       return;
     }
-    const exactProfileReady = rankedOptions[0]?.type === "vendor" && rankedOptions[0].rank === 0;
-    if (loadingMatches && !exactProfileReady) return;
+    if (loadingAccounts || (loadingMatches && !rankedOptions[0]?.nameMatch)) return;
     if (rankedOptions.length) selectSearchOption(rankedOptions[0]);
     else if (vendorOnly) selectSearchOption({ type: "directory" });
     else setSubmittedSearch(null);
@@ -1550,7 +1610,10 @@ export default function HomePage({ mapboxPreview = false }) {
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
           <div className="col-span-2 row-start-1 mx-auto flex items-center gap-2 w-full max-w-md min-w-0 sm:col-span-1 sm:col-start-2">
             <MapSearchField inputRef={mapSearchRef} value={searchQuery} onChange={setSearchQuery}
-              mode={vendorSearchMode} open={showSearchSuggestions} setOpen={setShowSearchSuggestions}
+              mode={vendorSearchMode} open={showSearchSuggestions} setOpen={(open) => {
+                if (open) { pendingAccount.current = null; setOpeningAccount(false); }
+                setShowSearchSuggestions(open);
+              }}
               options={searchOptions} onSubmit={handleSearchSubmit} status={searchStatus}
               onSelect={selectSearchOption}
               onClear={() => {
@@ -1704,7 +1767,7 @@ export default function HomePage({ mapboxPreview = false }) {
               <MapZoomControl onMyLocation={handleMyLocation} isLocating={isLocating} locationError={locationError} />
               <MapFocusController focusData={activeFocusListing} markerRefsMap={markerRefsMap} onFocusComplete={() => setActiveFocusListing(null)} />
               <HalloweenPopupViewport />
-              {requestedVendorPinId && <VendorPinLinkFocus key={JSON.stringify([requestedVendorPinId, requestedCheckInId])} target={sharedVendorPin} markerRefs={vendorMarkerRefs} currentZoom={currentZoom} markerAvailable={liveVendorPins.some(({ checkIn }) => checkIn.id === sharedVendorPin?.checkIn.id)} />}
+              {requestedVendorPinId && <VendorPinLinkFocus key={JSON.stringify([requestedVendorPinId, requestedCheckInId, searchVisit])} target={sharedVendorPin} markerRefs={vendorMarkerRefs} currentZoom={currentZoom} markerAvailable={liveVendorPins.some(({ checkIn }) => checkIn.id === sharedVendorPin?.checkIn.id)} />}
               <HuntMapLayers />
               {mapboxPreview && !emergencyCostLock && mapboxCostEnabled && costSettingsFetched && !costSettingsFailed && <MapboxGlBasemap />}
               {mapboxPreview && costSettingsFailed && <p role="alert" className="absolute top-12 left-2 z-[1100] rounded bg-card p-2">Map paused: cost protection settings could not be loaded.</p>}
@@ -2278,7 +2341,7 @@ export default function HomePage({ mapboxPreview = false }) {
         }} />
 
       {!requestedVendorPinId && <YarditWelcomeOverlay />}
-      {loadingVendorLink && <div role="status" className="fixed left-1/2 top-4 z-[4000] flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm text-foreground shadow-lg"><Loader2 className="h-4 w-4 animate-spin" />Finding vendor…</div>}
+      {(openingAccount || loadingVendorLink) && <div role="status" className="fixed left-1/2 top-4 z-[4000] flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm text-foreground shadow-lg"><Loader2 className="h-4 w-4 animate-spin" />Finding vendor…</div>}
       
     </div>);
 

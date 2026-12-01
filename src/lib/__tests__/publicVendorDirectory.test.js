@@ -80,7 +80,7 @@ test('a guest can discover every active vendor tier offline; internal and organi
   assert.equal(result.status, 200);
   assert.deepEqual(result.vendors.map(v => v.id).sort(), ['event-capable-vendor', 'free', 'growth', 'pro', 'starter']);
   for (const card of result.vendors) {
-    assert.deepEqual(Object.keys(card).sort(), ['business_category','business_logo','business_name','description','id','live_until','vendor_display_name','vendor_slug'].sort());
+    assert.deepEqual(Object.keys(card).sort(), ['business_category','business_logo','business_name','description','id','live_checkin','live_until','vendor_display_name','vendor_slug'].sort());
     assert.equal(card.live_until, null);
   }
   assert.deepEqual((await call({ query: 'COFFEE + ' })).vendors.map(v => v.id).sort(), ['event-capable-vendor', 'free']);
@@ -152,7 +152,11 @@ test('mixed map suggestions find the registered public name across accents and c
     assert.deepEqual(page.vendors.slice(0, 2).map(row => row.id), ['exact', 'partial']);
     assert.equal(page.vendors[0].organization_type, 'food_truck');
     assert.equal(new Set(page.vendors.map(row => row.id)).size, 24);
-    assert.equal(page.next_cursor, null);
+    assert.ok(page.next_cursor);
+    assert.equal(page.more_name_matches, false);
+    const last = await call({ query, includeOrganizers: true, cursor: page.next_cursor });
+    assert.equal(last.vendors.length, 8);
+    assert.equal(last.next_cursor, null);
   }
 });
 
@@ -174,4 +178,80 @@ test('mixed maps include public organizers, preserve private fields, and fold ap
   assert.deepEqual((await call({ query: "''", includeOrganizers: true })).vendors, []);
   assert.deepEqual((await call({ query: '.*', includeOrganizers: true })).vendors, []);
   assert.equal((await call({ query: 'Market', includeOrganizers: 'true' })).status, 400);
+});
+
+test('all same-name accounts page before partial names and category matches, with either spacing', async () => {
+  const exact = Array.from({ length: 53 }, (_, n) => ({
+    id: 'exact-' + n, business_name: n % 2 ? 'YARDIT' : 'Yard It', business_category: 'Yardit',
+  }));
+  const otherNames = Array.from({ length: 30 }, (_, n) => ({
+    id: 'partial-' + n, business_name: 'New Yardit ' + n, business_category: 'Yardit',
+  }));
+  const call = directory([...otherNames, ...exact, { id: 'category', business_category: 'Yard It' }]);
+  for (const query of ['Yardit', 'yard it']) {
+    const results = [];
+    let cursor = null;
+    do {
+      const page = await call({ query, includeOrganizers: true, cursor });
+      assert.equal(page.status, 200);
+      results.push(...page.vendors);
+      assert.equal(page.more_name_matches, results.length < 83);
+      cursor = page.next_cursor;
+    } while (cursor);
+    assert.equal(results.length, 84);
+    assert.equal(new Set(results.map(row => row.id)).size, 84);
+    assert.ok(results.slice(0, 53).every(row => row.id.startsWith('exact-')));
+    assert.ok(results.slice(53, 83).every(row => row.id.startsWith('partial-')));
+    assert.ok(results.slice(0, 83).every(row => row.name_match === true));
+    assert.equal(results.at(-1).id, 'category');
+    assert.equal(results.at(-1).name_match, false);
+  }
+  assert.equal((await call({ query: 'yard it', includeOrganizers: true, cursor: '4:bad' })).status, 400);
+});
+
+test('search exposes only the current public pin and check-in IDs and falls back to an offline profile', async () => {
+  const accounts = [
+    { id: 'org', business_name: 'YARDIT', organization_type: 'event_organizer' },
+    { id: 'offline', business_name: 'Yard It' },
+  ];
+  const pins = [
+    { id: 'short', vendor_account_id: 'org' }, { id: 'long', vendor_account_id: 'org' },
+    { id: 'off', vendor_account_id: 'org', is_active: false },
+  ];
+  const stops = [
+    checkIn('1', 'org', { vendor_pin_id: 'long', checkin_end_time: '2199-01-01T00:00:00Z' }),
+    checkIn('3', 'org', { vendor_pin_id: 'long', checkin_end_time: '2101-01-01T00:00:00Z', private_note: 'private' }),
+    checkIn('4', 'org', { vendor_pin_id: 'short' }),
+    checkIn('5', 'org', { vendor_pin_id: 'off', checkin_end_time: '2199-01-01T00:00:00Z' }),
+  ];
+  const response = await directory(accounts, stops, pins)({ query: 'yard it', includeOrganizers: true });
+  const active = response.vendors.find(row => row.id === 'org');
+  assert.deepEqual(active.live_checkin, {vendor_pin_id: 'long', id: '3', checkin_end_time: '2101-01-01T00:00:00.000Z'});
+  assert.equal(active.live_until, active.live_checkin.checkin_end_time);
+  assert.equal(response.vendors.find(row => row.id === 'offline').live_checkin, null);
+});
+
+test('selecting an account rechecks its public status and live check-in at tap time', async () => {
+  const accountId = '100000000000000000000001';
+  const internalId = '100000000000000000000002';
+  const demoId = '100000000000000000000003';
+  const hiddenId = '100000000000000000000004';
+  const accounts = [
+    { id: accountId, business_name: 'YARDIT', organization_type: 'event_organizer' },
+    { id: internalId, is_internal_admin_vendor: true }, { id: demoId, is_demo_vendor: true },
+    { id: hiddenId, is_active: false },
+  ];
+  const stops = [];
+  const call = directory(accounts, stops);
+  assert.equal((await call({ accountId })).account.live_checkin, null);
+  stops.push(checkIn('fresh-stop', accountId));
+  const current = (await call({ accountId })).account;
+  assert.equal(current.organization_type, 'event_organizer');
+  assert.equal(current.live_checkin.id, 'fresh-stop');
+  stops[0].status = 'ended';
+  assert.equal((await call({ accountId })).account.live_checkin, null);
+  for (const id of [internalId, demoId, hiddenId, '999999999999999999999999']) {
+    assert.equal((await call({ accountId: id })).account, null);
+  }
+  for (const invalid of [null, {}, '$ne', '']) assert.equal((await call({ accountId: invalid })).status, 400);
 });

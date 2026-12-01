@@ -3,9 +3,10 @@ import { isCurrentPublicCheckIn, liveCheckInWindow } from '../../shared/vendorCh
 
 const PAGE_SIZE = 24;
 const publicFields = ['id', 'business_name', 'vendor_display_name', 'business_category', 'business_logo', 'vendor_slug', 'description'];
-const stopFields = ['vendor_account_id', 'vendor_pin_id', 'status', 'checkin_start_time', 'checkin_end_time', 'checkin_latitude', 'checkin_longitude'];
+const stopFields = ['id', 'vendor_account_id', 'vendor_pin_id', 'status', 'checkin_start_time', 'checkin_end_time', 'checkin_latitude', 'checkin_longitude'];
 const organizerTypes = ['event_organizer', 'fair_organizer', 'school_organizer', 'tournament_organizer', 'team', 'league', 'league_team'];
 
+const mapProfileFields = [...publicFields, 'organization_type', 'vendor_tier'];
 const nameFields = ['vendor_display_name', 'business_name'];
 const accentForms: Record<string, string> = {
   a: 'aàáâãäåāăą', c: 'cçćč', d: 'dď', e: 'eèéêëēĕėęě',
@@ -21,8 +22,8 @@ function searchPattern(text: string) {
   const pieces: string[] = [];
   let previousWasLetter = false;
   for (const char of folded) {
-    if (previousWasLetter && letters.test(char)) pieces.push("['’]?");
-    if (char === ' ') pieces.push('\\s+');
+    if (previousWasLetter && letters.test(char)) pieces.push("['’\\s]?");
+    if (char === ' ') pieces.push('\\s*');
     else if (letters.test(char)) {
       // Match both composed letters and names stored with a separate combining mark.
       pieces.push((accentForms[char] ? '[' + accentForms[char] + ']' : char) + '[\u0300-\u036f]*');
@@ -52,28 +53,49 @@ function directoryQuery(includeOrganizers: boolean, search?: Record<string, unkn
   return { $and: conditions };
 }
 
-async function mapProfileSuggestions(entities, text: string, timestamp: number) {
+async function mapProfileSuggestions(entities, text: string, timestamp: number, cursor?: string) {
   const pattern = searchPattern(text.replace(/^the\s+/i, ''));
-  const matches = [
-    matchingFields(nameFields, '^\\s*(?:the\\s+)?' + pattern + '\\s*$'),
-    matchingFields(nameFields, pattern),
-    matchingFields(['business_category'], pattern),
+  const exactNames = matchingFields(nameFields, '^\\s*(?:the\\s+)?' + pattern + '\\s*$');
+  const otherNames = matchingFields(nameFields, pattern);
+  // Disjoint tiers let the cursor move past all same-name accounts without duplicates.
+  const tiers = [
+    exactNames,
+    { $and: [otherNames, { $nor: [exactNames] }] },
+    { $and: [matchingFields(['business_category'], pattern), { $nor: [otherNames] }] },
   ];
-  // Fetch exact names independently so a page of similar businesses or category matches cannot hide them.
-  const groups = await Promise.all(matches.map(match => entities.VendorAccount.filter(directoryQuery(true, match), {
-    sort: 'business_name', fields: [...publicFields, 'organization_type', 'vendor_tier'], limit: PAGE_SIZE,
-  })));
-  const accounts = new Map();
-  for (const group of groups) {
-    for (const account of group.items) {
-      if (!accounts.has(account.id)) accounts.set(account.id, account);
+  const continuation = cursor ? /^([0-2]):(.*)$/s.exec(cursor) : null;
+  if (cursor && !continuation) throw Object.assign(new Error('Invalid map cursor'), { status: 400 });
+  let tier = continuation ? Number(continuation[1]) : 0;
+  let pageCursor = continuation?.[2] || null;
+  const accounts = [];
+  const nameMatches = new Set();
+  let nextCursor = null;
+  for (; tier < tiers.length; tier++) {
+    const remaining = PAGE_SIZE - accounts.length;
+    const page = await entities.VendorAccount.filter(directoryQuery(true, tiers[tier]), {
+      sort: 'id', fields: mapProfileFields, limit: remaining || 1, cursor: pageCursor,
+    });
+    if (!remaining && page.items.length) {
+      nextCursor = tier + ':';
+      break;
     }
+    accounts.push(...page.items);
+    if (tier < 2) for (const account of page.items) nameMatches.add(account.id);
+    if (page.next_cursor) {
+      nextCursor = tier + ':' + page.next_cursor;
+      break;
+    }
+    pageCursor = null;
   }
-  const cards = await summarize(entities, [...accounts.values()].slice(0, PAGE_SIZE), timestamp, true);
-  return { vendors: cards, next_cursor: null };
+  const cards = await summarize(entities, accounts, timestamp, true);
+  return {
+    vendors: cards.map(card => ({ ...card, name_match: nameMatches.has(card.id) })),
+    next_cursor: nextCursor,
+    more_name_matches: !!nextCursor && tier < 2,
+  };
 }
 
-async function liveUntilByVendor(entities, accounts, timestamp) {
+async function liveCheckInByVendor(entities, accounts, timestamp) {
   const live = new Map();
   if (!accounts.length) return live;
   const ids = accounts.map(account => account.id);
@@ -97,8 +119,13 @@ async function liveUntilByVendor(entities, accounts, timestamp) {
       if (pins.get(stop.vendor_pin_id) !== stop.vendor_account_id) continue;
       pins.delete(stop.vendor_pin_id);
       if (!isCurrentPublicCheckIn(stop, timestamp)) continue;
-      const until = Date.parse(stop.checkin_end_time);
-      live.set(stop.vendor_account_id, Math.max(until, live.get(stop.vendor_account_id) || 0));
+      if (!stop.id) continue;
+      const current = live.get(stop.vendor_account_id);
+      const byEnd = current ? Date.parse(stop.checkin_end_time) - Date.parse(current.checkin_end_time) : 1;
+      const byStart = current ? Date.parse(stop.checkin_start_time) - Date.parse(current.checkin_start_time) : 0;
+      if (byEnd > 0 || (byEnd === 0 && (byStart > 0 || (byStart === 0 && stop.id > current.id)))) {
+        live.set(stop.vendor_account_id, stop);
+      }
     }
     cursor = page.next_cursor;
   } while (cursor && pins.size);
@@ -106,14 +133,19 @@ async function liveUntilByVendor(entities, accounts, timestamp) {
 }
 
 async function summarize(entities, accounts, timestamp, includeType = false) {
-  const live = await liveUntilByVendor(entities, accounts, timestamp);
-  return accounts.map(account => ({
-    ...Object.fromEntries(publicFields.map(field => [field, account[field] || ''])),
-    ...(includeType && {
-      organization_type: account.organization_type || (account.vendor_tier === 'event_organizer' ? 'event_organizer' : 'vendor'),
-    }),
-    live_until: live.has(account.id) ? new Date(live.get(account.id)).toISOString() : null,
-  }));
+  const live = await liveCheckInByVendor(entities, accounts, timestamp);
+  return accounts.map(account => {
+    const stop = live.get(account.id);
+    const liveUntil = stop ? new Date(stop.checkin_end_time).toISOString() : null;
+    return {
+      ...Object.fromEntries(publicFields.map(field => [field, account[field] || ''])),
+      ...(includeType && {
+        organization_type: account.organization_type || (account.vendor_tier === 'event_organizer' ? 'event_organizer' : 'vendor'),
+      }),
+      live_until: liveUntil,
+      live_checkin: stop ? { vendor_pin_id: stop.vendor_pin_id, id: stop.id, checkin_end_time: liveUntil } : null,
+    };
+  });
 }
 
 async function checkedInVendors(entities, query, afterId, timestamp) {
@@ -138,6 +170,7 @@ export default async function(req) {
   try {
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)
+      || (Object.hasOwn(body, 'accountId') && (typeof body.accountId !== 'string' || !/^[a-f0-9]{24}$/i.test(body.accountId)))
       || (body.query != null && (typeof body.query !== 'string' || body.query.length > 100))
       || (body.includeOrganizers != null && typeof body.includeOrganizers !== 'boolean')
       || (body.liveOnly != null && typeof body.liveOnly !== 'boolean')
@@ -147,8 +180,13 @@ export default async function(req) {
     const entities = createClientFromRequest(req).asServiceRole.entities;
     const search = body.query?.trim();
     const timestamp = Date.now();
+    if (body.accountId) {
+      const accounts = await entities.VendorAccount.filter(directoryQuery(true, { id: body.accountId }), 'id', 1, 0, mapProfileFields);
+      const [account] = await summarize(entities, accounts, timestamp, true);
+      return Response.json({ account: account || null });
+    }
     if (search && body.includeOrganizers && !body.liveOnly) {
-      return Response.json(await mapProfileSuggestions(entities, search, timestamp));
+      return Response.json(await mapProfileSuggestions(entities, search, timestamp, body.cursor));
     }
     const query = directoryQuery(false, search && matchingFields([...nameFields, 'business_category'], searchPattern(search)));
     if (body.liveOnly) return Response.json(await checkedInVendors(entities, query, body.cursor, timestamp));

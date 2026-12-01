@@ -59,3 +59,21 @@ test("the registered business wins a name tie and stays above an address-only ma
   assert.deepEqual(rankMapSearchOptions("Jalapeno Grill", profiles, local, 0).map(option => option.key),
     ["vendor:shop", "listing:event", "listing:sale"]);
 });
+
+test("all matching accounts precede an exact listing, with the live account first for the same name", () => {
+  const now = Date.parse("2026-12-01T03:00:00Z");
+  const stop = { id: "current", vendor_pin_id: "pin", checkin_end_time: "2026-12-01T07:00:00Z" };
+  const accounts = [
+    {id: "inactive-stop", business_name: "Yardit", live_checkin: { ...stop, checkin_end_time: "2026-11-30T00:00:00Z" }},
+    {id: "partial", business_name: "The Yard It Market"},
+    {id: "live", business_name: "YARDIT", live_checkin: stop},
+    {id: "category", business_name: "A Market", business_category: "Yardit"},
+  ];
+  for (const query of ["Yardit", "yard it"]) {
+    const local = buildMapListingOptions({query, listings: [{id: "sale", title: query}]});
+    const options = rankMapSearchOptions(query, accounts, local, now);
+    assert.deepEqual(options.map(item => item.id), ["live", "inactive-stop", "partial", "sale", "category"]);
+    assert.equal(options[0].liveCheckIn.id, "current");
+    assert.equal(options[1].liveCheckIn, null);
+  }
+});
