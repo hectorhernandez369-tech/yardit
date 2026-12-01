@@ -1,8 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import React, { useRef } from "react";
+import usePublicVendorDirectory from "@/hooks/usePublicVendorDirectory";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, Loader2, MapPin, Search, Store, X } from "lucide-react";
-import { base44 } from "@/api/base44Client";
 import { getVendorDisplayName } from "@/lib/vendorAccountIdentity";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -41,14 +40,7 @@ export default function FindVendors() {
   const searchInput = useRef(null);
   const search = (params.get("q") || "").slice(0, 100);
   const liveOnly = params.get("live") === "1";
-  const [query, setQuery] = useState(search.trim());
-  const [, refreshClock] = useState(0);
-
-  useEffect(() => {
-    if (search.trim() === query) return;
-    const timer = setTimeout(() => setQuery(search.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [search, query]);
+  const { directory, visible, query, now, loading } = usePublicVendorDirectory(search, liveOnly);
 
   function setFilters(text, live) {
     const next = new URLSearchParams(params);
@@ -59,44 +51,6 @@ export default function FindVendors() {
     setParams(next, { replace: true, preventScrollReset: true });
   }
 
-  const directory = useInfiniteQuery({
-    queryKey: ["publicVendorDirectory", query, liveOnly],
-    initialPageParam: null,
-    queryFn: async ({ pageParam, signal }) => {
-      let cursor = pageParam;
-      // A batch can contain only expired stops or non-vendor accounts. Keep
-      // scanning until the shopper has something to see or the directory ends.
-      const visited = new Set();
-      do {
-        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-        visited.add(cursor);
-        const { data } = await base44.functions.invoke("getPublicVendorDirectory", { query, liveOnly, cursor });
-        if (!Array.isArray(data?.vendors)) throw new Error("Could not load vendors");
-        if (!data.next_cursor || data.vendors.length > 0) return data;
-        cursor = data.next_cursor;
-      } while (!visited.has(cursor));
-      throw new Error("Could not load the next page");
-    },
-    getNextPageParam: (page) => page.next_cursor ?? undefined,
-    staleTime: 30_000,
-    refetchOnWindowFocus: true,
-  });
-
-  const now = Date.now();
-  const vendors = directory.data?.pages.flatMap((page) => page.vendors) ?? [];
-  const nextExpiry = vendors.reduce((soonest, vendor) => {
-    const until = Date.parse(vendor.live_until);
-    return until > now ? Math.min(soonest, until) : soonest;
-  }, Infinity);
-  useEffect(() => {
-    if (!Number.isFinite(nextExpiry)) return;
-    const timer = setTimeout(() => refreshClock((clock) => clock + 1), Math.max(0, Math.min(nextExpiry - Date.now() + 1, 2147483647)));
-    return () => clearTimeout(timer);
-  }, [nextExpiry]);
-
-  const visible = liveOnly ? vendors.filter((vendor) => Date.parse(vendor.live_until) > now) : vendors;
-  const searching = query !== search.trim();
-  const loading = searching || directory.isLoading;
   const noMatches = !loading && !directory.isError && !visible.length && !directory.hasNextPage;
 
   return (

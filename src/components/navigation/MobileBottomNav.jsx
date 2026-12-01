@@ -1,5 +1,5 @@
 import React from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { Home, Plus, MoreVertical, User, Settings, Shield, LogOut, HelpCircle, Map as MapIcon, Store } from "lucide-react";
 import {
@@ -22,21 +22,13 @@ export default function MobileBottomNav({ user, isAuthenticated, hasVendorAccoun
     navigate(createPageUrl("Home"));
   };
 
-  const findVendorsLink = (
-    <NavLink to="/vendors" className={({ isActive }) => `yardit-mobile-nav-item yardit-mobile-nav-directory ${isActive ? "is-active" : ""}`}>
-      <img src="https://media.base44.com/images/public/690f554506edf795e5d84121/e68545fc5_file_00000000f5dc71f5a5c8b2e79fd116b0.png" alt="" className="h-6 w-6 object-contain" />
-      <span>Find Vendors</span>
-    </NavLink>
-  );
-
   if (!isAuthenticated) {
     return (
-      <nav className="yardit-mobile-bottom-nav yardit-mobile-bottom-nav-guest yardit-shopper-guest-nav" aria-label="Mobile navigation">
+      <nav className="yardit-mobile-bottom-nav yardit-mobile-bottom-nav-guest" aria-label="Mobile navigation">
         <button onClick={handleMapClick} className={`yardit-mobile-nav-item ${isMapActive ? "is-active" : ""}`}>
           <Home className="w-5 h-5" />
           <span>Map</span>
         </button>
-        {findVendorsLink}
         <button onClick={navigateToLogin} className="yardit-mobile-nav-item yardit-mobile-nav-primary">
           <User className="w-5 h-5" />
           <span>Log In</span>
@@ -47,7 +39,12 @@ export default function MobileBottomNav({ user, isAuthenticated, hasVendorAccoun
 
   return (
     <nav className={`yardit-mobile-bottom-nav ${showVendorHomeButton ? "yardit-mobile-bottom-nav-vendor-home" : ""}`} aria-label="Mobile navigation">
-      {findVendorsLink}
+      <div className="yardit-mobile-nav-logo" aria-hidden="true">
+        <img
+          src="https://media.base44.com/images/public/690f554506edf795e5d84121/e68545fc5_file_00000000f5dc71f5a5c8b2e79fd116b0.png"
+          alt=""
+        />
+      </div>
 
       <button onClick={handleMapClick} className={`yardit-mobile-nav-item yardit-mobile-nav-map ${isMapActive ? "is-active" : ""}`}>
         <Home className="w-5 h-5" />

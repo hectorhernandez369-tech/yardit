@@ -15,9 +15,11 @@ import "leaflet/dist/leaflet.css";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import MapSearchField from "@/components/map/MapSearchField";
+import usePublicVendorDirectory, { vendorDirectoryUrl } from "@/hooks/usePublicVendorDirectory";
+import { getVendorDisplayName } from "@/lib/vendorAccountIdentity";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { MapPin, Calendar, User, Search, ShoppingBag, Plus, Check, Users, Star, Crosshair, Loader2, SlidersHorizontal, X, Map as MapIcon, List } from "lucide-react";
+import { MapPin, Calendar, User, ShoppingBag, Plus, Check, Users, Star, Crosshair, Loader2, SlidersHorizontal, X, Map as MapIcon, List } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -509,8 +511,23 @@ export default function HomePage({ mapboxPreview = false }) {
 
   // --- Full map state (merged from pages/Map) ---
   const [filter, setFilter] = useState("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
+  const mapSearchRef = useRef(null);
+  const [returnSearch] = useState(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("yardit_vendor_search_return") || "null");
+      return saved?.route === location.pathname + location.search ? saved : null;
+    } catch { return null; }
+  });
+  useEffect(() => {
+    try { sessionStorage.removeItem("yardit_vendor_search_return"); } catch { /* Storage is optional. */ }
+  }, []);
+  const [vendorSearchMode, setVendorSearchMode] = useState(returnSearch?.mode || "all");
+  const [searchQuery, setSearchQuery] = useState(returnSearch?.query || "");
+  const [showSearchSuggestions, setShowSearchSuggestions] = useState(Boolean(returnSearch));
+  const vendorOnly = vendorSearchMode !== "all";
+  const liveOnly = vendorSearchMode === "live";
+  const searchVendors = showSearchSuggestions && (vendorOnly || searchQuery.trim().length >= 2);
+  const vendorResults = usePublicVendorDirectory(searchQuery, liveOnly, searchVendors);
   const [selectedCategories, setSelectedCategories] = useState([]);
   const getSavedLocation = () => {
     try {
@@ -901,7 +918,7 @@ export default function HomePage({ mapboxPreview = false }) {
 
   // Map movement on city search
   useEffect(() => {
-    if (!searchQuery) return;
+    if (!searchQuery || vendorOnly) return;
     const timeoutId = setTimeout(() => {
       const q = searchQuery.toLowerCase().trim();
       if (!q) return;
@@ -935,7 +952,7 @@ export default function HomePage({ mapboxPreview = false }) {
     }, 700);
 
     return () => clearTimeout(timeoutId);
-  }, [searchQuery, listings]);
+  }, [searchQuery, listings, vendorOnly]);
 
   // Focus on a specific listing from URL param
   const focusListing = useMemo(() => {
@@ -1082,7 +1099,7 @@ export default function HomePage({ mapboxPreview = false }) {
 
   const searchSuggestions = useMemo(() => {
     const query = normalizeSearchText(searchQuery);
-    if (query.length < 2) return [];
+    if (vendorOnly || query.length < 2) return [];
 
     const suggestions = [];
     const seen = new Set();
@@ -1108,7 +1125,39 @@ export default function HomePage({ mapboxPreview = false }) {
       });
 
     return suggestions.slice(0, 8);
-  }, [listings, searchQuery]);
+  }, [listings, searchQuery, vendorOnly]);
+
+  const searchOptions = searchSuggestions.map((item) => ({ ...item, key: item.type + ":" + (item.listingId || item.label) }));
+  for (const vendor of vendorResults.visible.slice(0, 5)) {
+    const category = vendor.business_category || "Vendor";
+    searchOptions.push({
+      key: "vendor:" + vendor.id, type: "vendor", id: vendor.id,
+      label: getVendorDisplayName(vendor) || "Vendor",
+      detail: Date.parse(vendor.live_until) > vendorResults.now ? category + " · Checked in now" : category,
+    });
+  }
+  if (searchVendors && (vendorResults.visible.length || vendorResults.directory.hasNextPage || vendorResults.directory.isError)) {
+    searchOptions.push({ key: "directory", type: "directory", label: "View all vendor results" });
+  }
+  let searchStatus = "";
+  if (searchVendors) {
+    if (vendorResults.loading) searchStatus = "Searching vendors…";
+    else if (vendorResults.directory.isError) searchStatus = "Vendor results couldn’t load.";
+    else if (!searchOptions.length) searchStatus = liveOnly ? "No checked-in vendors match." : vendorOnly ? "No vendors match." : "No matching results.";
+  }
+
+  function openVendorResult(option) {
+    try {
+      sessionStorage.setItem("yardit_vendor_search_return", JSON.stringify({
+        route: location.pathname + location.search, query: searchQuery, mode: vendorSearchMode,
+      }));
+    } catch { /* Navigation also works without storage. */ }
+    const target = option.type === "vendor"
+      ? "/VendorPublicPage?accountId=" + encodeURIComponent(option.id)
+      : vendorDirectoryUrl(searchQuery, liveOnly);
+    navigate(target);
+  }
+
 
   const focusSearchListing = useCallback((listing) => {
     if (!listing || !Number.isFinite(Number(listing.lat)) || !Number.isFinite(Number(listing.lng))) return false;
@@ -1153,9 +1202,19 @@ export default function HomePage({ mapboxPreview = false }) {
     centerSearchCity(label);
   }, [listings, focusSearchListing, centerSearchCity]);
 
-  const handleSearchSubmit = useCallback(() => {
+  function handleSearchSubmit() {
     const query = searchQuery.trim();
+    setShowSearchSuggestions(true);
+    if (vendorOnly) {
+      openVendorResult({ type: "directory" });
+      return;
+    }
     if (!query) return;
+    const exactVendor = vendorResults.visible.find((vendor) => getVendorDisplayName(vendor).toLowerCase() === query.toLowerCase());
+    if (exactVendor) {
+      openVendorResult({ type: "vendor", id: exactVendor.id });
+      return;
+    }
 
     const exactCity = listings.some((listing) => normalizeSearchText(listing.city) === normalizeSearchText(query));
     if (exactCity && centerSearchCity(query)) {
@@ -1168,8 +1227,10 @@ export default function HomePage({ mapboxPreview = false }) {
     if (fuzzyMatches.length > 0) {
       focusSearchListing(fuzzyMatches[0]);
       setShowSearchSuggestions(false);
+    } else if (vendorResults.visible.length) {
+      openVendorResult({ type: "directory" });
     }
-  }, [searchQuery, listings, centerSearchCity, focusSearchListing]);
+  }
 
   const handleListViewRefresh = useCallback(async () => {
     await Promise.all(isPublicHomeMode ? [
@@ -1650,52 +1711,28 @@ export default function HomePage({ mapboxPreview = false }) {
             </div>
           </div>
         )}
-        <div className="px-3 pt-2 pb-1 sm:hidden">
-          <div className="relative w-full max-w-md mx-auto">
-            <button
-              type="button"
-              aria-label="Search"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={handleSearchSubmit}
-              className="absolute left-2 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-slate-700">
-              <Search className="w-4 h-4" />
-            </button>
-            <Input
-              placeholder="Search by address or title..."
-              value={searchQuery}
-              onChange={(e) => {setSearchQuery(e.target.value);setShowSearchSuggestions(true);}}
-              onFocus={() => setShowSearchSuggestions(true)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSearchSubmit(); } }}
-              onBlur={() => setTimeout(() => setShowSearchSuggestions(false), 120)}
-              className="pl-10 pr-10 h-9 text-sm" />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { setSearchQuery(""); setShowSearchSuggestions(false); setSelectedListingId(null); setActiveFocusListing(null); }}
-                className="absolute right-2 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-slate-700">
-                <X className="w-4 h-4" />
-              </button>
-            )}
-            {showSearchSuggestions && searchSuggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1 z-[1400] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-                {searchSuggestions.map((suggestion) => (
-                  <button
-                    key={`${suggestion.type}-${suggestion.listingId || suggestion.label}`}
-                    type="button"
-                    onMouseDown={(event) => {event.preventDefault();handleSearchSuggestionSelect(suggestion);}}
-                    className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50">
-                    {suggestion.label}
-                  </button>
-                ))}
-              </div>
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+          <div className="col-span-2 row-start-1 mx-auto flex items-center gap-2 w-full max-w-md min-w-0 sm:col-span-1 sm:col-start-2">
+            <MapSearchField inputRef={mapSearchRef} value={searchQuery} onChange={setSearchQuery}
+              mode={vendorSearchMode} open={showSearchSuggestions} setOpen={setShowSearchSuggestions}
+              options={searchOptions} onSubmit={handleSearchSubmit} status={searchStatus}
+              onSelect={(option) => {
+                if (option.type === "vendor" || option.type === "directory") openVendorResult(option);
+                else handleSearchSuggestionSelect(option);
+              }}
+              onClear={() => {
+                setSearchQuery(""); setSelectedListingId(null); setActiveFocusListing(null);
+                setShowSearchSuggestions(vendorOnly);
+              }} />
+            {view === "map" && (
+              <Button variant="outline" size="icon" aria-label="Search filters" aria-haspopup="dialog"
+                onClick={() => setShowFilterModal(true)}
+                className="h-9 w-9 shrink-0 rounded-full border-slate-200 bg-white text-slate-600 shadow-sm hover:bg-slate-50">
+                <SlidersHorizontal className="h-4 w-4" />
+              </Button>
             )}
           </div>
-        </div>
-
-        <div className="px-3 py-1.5 flex items-center justify-between gap-3 overflow-visible">
-          <Tabs value={view} onValueChange={(nextView) => setView(nextView === "list" ? "list" : "map")} className="w-auto flex shrink-0">
+          <Tabs value={view} onValueChange={(nextView) => setView(nextView === "list" ? "list" : "map")} className="col-start-1 row-start-2 flex w-auto shrink-0 sm:row-start-1">
             <TabsList className="grid grid-cols-2 h-9 w-32 bg-slate-100 p-1 rounded-md">
               <TabsTrigger value="map" onClick={() => setView("map")} className="py-1 data-[state=active]:bg-white data-[state=active]:text-[#5DADA5] data-[state=active]:shadow-sm rounded-sm flex items-center justify-center">
                 <MapIcon className="w-4 h-4" />
@@ -1706,49 +1743,7 @@ export default function HomePage({ mapboxPreview = false }) {
             </TabsList>
           </Tabs>
 
-          <div className="hidden sm:block relative w-full max-w-md">
-            <button
-              type="button"
-              aria-label="Search"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={handleSearchSubmit}
-              className="absolute left-2 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-slate-700">
-              <Search className="w-4 h-4" />
-            </button>
-            <Input
-              placeholder="Search by address or title..."
-              value={searchQuery}
-              onChange={(e) => {setSearchQuery(e.target.value);setShowSearchSuggestions(true);}}
-              onFocus={() => setShowSearchSuggestions(true)}
-              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSearchSubmit(); } }}
-              onBlur={() => setTimeout(() => setShowSearchSuggestions(false), 120)}
-              className="pl-10 pr-10 h-9 text-sm" />
-            {searchQuery && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { setSearchQuery(""); setShowSearchSuggestions(false); setSelectedListingId(null); setActiveFocusListing(null); }}
-                className="absolute right-2 top-1/2 z-10 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-gray-400 hover:bg-slate-100 hover:text-slate-700">
-                <X className="w-4 h-4" />
-              </button>
-            )}
-            {showSearchSuggestions && searchSuggestions.length > 0 && (
-              <div className="absolute left-0 right-0 top-full mt-1 z-[1400] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-                {searchSuggestions.map((suggestion) => (
-                  <button
-                    key={`${suggestion.type}-${suggestion.listingId || suggestion.label}`}
-                    type="button"
-                    onMouseDown={(event) => {event.preventDefault();handleSearchSuggestionSelect(suggestion);}}
-                    className="block w-full px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50">
-                    {suggestion.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="col-start-2 row-start-2 ml-auto flex items-center gap-2 sm:col-start-3 sm:row-start-1">
             {view === "map" &&
             <>
                 <ComingSoonWeekendToggle
@@ -1766,14 +1761,7 @@ export default function HomePage({ mapboxPreview = false }) {
                   <span className="hidden sm:inline mr-1">Show</span>
                   <span>Listings</span>
                 </Button>
-                <Button
-                variant="outline"
-                size="icon"
-                onClick={() => setShowFilterModal(true)}
-                className="h-9 w-9 shrink-0 border-slate-200 text-slate-500 bg-white hover:bg-slate-50 rounded-full shadow-sm">
-                
-                  <SlidersHorizontal className="w-4 h-4" />
-                </Button>
+
               </>
             }
           </div>
@@ -2448,7 +2436,13 @@ export default function HomePage({ mapboxPreview = false }) {
         onFilterChange={setFilter}
         selectedCategories={selectedCategories}
         onCategoriesChange={setSelectedCategories}
-        stats={stats} />
+        stats={stats}
+        vendorSearchMode={vendorSearchMode}
+        onVendorSearchModeChange={setVendorSearchMode}
+        onShowResults={() => {
+          mapSearchRef.current?.focus();
+          setShowSearchSuggestions(true);
+        }} />
 
       {!requestedVendorPinId && <YarditWelcomeOverlay />}
       {loadingVendorLink && <div role="status" className="fixed left-1/2 top-4 z-[4000] flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm text-foreground shadow-lg"><Loader2 className="h-4 w-4 animate-spin" />Finding vendor…</div>}

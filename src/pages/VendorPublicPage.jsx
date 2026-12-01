@@ -54,14 +54,14 @@ export default function VendorPublicPage() {
       <div className="mx-auto max-w-xl p-6 text-center">
         <Store className="mx-auto mb-3 h-10 w-10 text-slate-400" />
         <h1 className="text-xl font-bold text-[#2C4F4E]">Vendor page not found</h1>
-        <Link to="/vendors" className="mt-3 inline-block font-semibold text-[#2C4F4E] underline">Find Vendors</Link>
+        <Link to="/" className="mt-3 inline-block font-semibold text-[#2C4F4E] underline">Back to map</Link>
       </div>
     );
   }
 
   return (
     <div className="mx-auto max-w-5xl p-3 pb-24 sm:p-6">
-      <Button variant="ghost" onClick={() => safeBack(navigate, "/vendors")} className="mb-3 gap-2 text-[#2C4F4E]">
+      <Button variant="ghost" onClick={() => safeBack(navigate, "/")} className="mb-3 gap-2 text-[#2C4F4E]">
         <ArrowLeft className="h-4 w-4" /> Back
       </Button>
       <VendorPublicPreview account={account} pins={pins} checkIns={checkIns} updates={updates} onRefresh={refetchUpdates} />
