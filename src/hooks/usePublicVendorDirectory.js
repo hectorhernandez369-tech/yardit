@@ -9,7 +9,7 @@ export function vendorDirectoryUrl(query, liveOnly) {
   return params.size ? `/vendors?${params}` : "/vendors";
 }
 
-export default function usePublicVendorDirectory(search, liveOnly, enabled = true) {
+export default function usePublicVendorDirectory(search, liveOnly, enabled = true, includeOrganizers = false) {
   // The shared map input also accepts addresses, which can exceed the directory's search limit.
   const text = search.trim().slice(0, 100);
   const [query, setQuery] = useState(text);
@@ -23,7 +23,7 @@ export default function usePublicVendorDirectory(search, liveOnly, enabled = tru
 
   const searching = text !== query;
   const directory = useInfiniteQuery({
-    queryKey: ["publicVendorDirectory", query, liveOnly],
+    queryKey: ["publicVendorDirectory", query, liveOnly, includeOrganizers],
     initialPageParam: null,
     enabled: enabled && !searching,
     queryFn: async ({ pageParam, signal }) => {
@@ -32,7 +32,7 @@ export default function usePublicVendorDirectory(search, liveOnly, enabled = tru
       do {
         if (signal.aborted) throw new DOMException("Aborted", "AbortError");
         visited.add(cursor);
-        const { data } = await base44.functions.invoke("getPublicVendorDirectory", { query, liveOnly, cursor });
+        const { data } = await base44.functions.invoke("getPublicVendorDirectory", { query, liveOnly, cursor, includeOrganizers });
         if (!Array.isArray(data?.vendors)) throw new Error("Could not load vendors");
         if (!data.next_cursor || data.vendors.length > 0) return data;
         cursor = data.next_cursor;
