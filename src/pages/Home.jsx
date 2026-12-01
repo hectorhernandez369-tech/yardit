@@ -17,7 +17,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import MapSearchField from "@/components/map/MapSearchField";
 import usePublicVendorDirectory, { vendorDirectoryUrl } from "@/hooks/usePublicVendorDirectory";
-import { getVendorDisplayName } from "@/lib/vendorAccountIdentity";
+import { buildMapListingOptions, normalizeMapSearch } from "@/lib/mapListingSearch";
+import { rankMapSearchOptions } from "@/lib/mapSearchOptions";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { MapPin, Calendar, User, ShoppingBag, Plus, Check, Users, Star, Crosshair, Loader2, SlidersHorizontal, X, Map as MapIcon, List } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,7 +32,7 @@ import {
   normalizeNeighborhoodJoinStatus,
   shouldShowListingInNeighborhoodParticipantView } from
 "@/lib/neighborhoodSaleState";
-import { getListingMapVisibilityState, debugListingVisibility, getListingOwnerId } from "@/lib/listingVisibility";
+import { getListingMapVisibilityState, debugListingVisibility, getListingOwnerId, isPubliclyVisibleListing } from "@/lib/listingVisibility";
 import { isPreSpreePublished } from "@/lib/preSpree";
 import { buildPreSpreePinSvg } from "@/lib/preSpreePin";
 
@@ -88,6 +89,7 @@ import useVendorPinLink from "@/components/map/useVendorPinLink";
 
 const MARQUEE_RESTORED_KEY = "yardit_marquee_restored_id";
 const LINDSAY_PORTERVILLE_CENTER = [36.135, -119.055];
+const EMPTY_RESULTS = [];
 const FALLBACK_CITY_SUGGESTIONS = ["Lindsay, CA", "Porterville, CA", "Exeter, CA", "Tulare, CA", "Visalia, CA"];
 
 function isLegacySanFranciscoCenter(value) {
@@ -376,107 +378,6 @@ function formatListingGoLive(listing) {
 
 import { HUNT_BUTTON_STORAGE_KEY, clampHuntButtonPosition, getDefaultHuntButtonPosition } from "@/components/hunt/huntButtonPosition";
 
-function levenshteinDistance(a, b) {
-  if (!a) return b ? b.length : 0;
-  if (!b) return a ? a.length : 0;
-  if (a === b) return 0;
-
-  const matrix = [];
-  for (let i = 0; i <= b.length; i++) {
-    matrix[i] = [i];
-  }
-  for (let j = 0; j <= a.length; j++) {
-    matrix[0][j] = j;
-  }
-  for (let i = 1; i <= b.length; i++) {
-    for (let j = 1; j <= a.length; j++) {
-      if (b.charAt(i - 1) === a.charAt(j - 1)) {
-        matrix[i][j] = matrix[i - 1][j - 1];
-      } else {
-        matrix[i][j] = Math.min(
-          matrix[i - 1][j - 1] + 1,
-          matrix[i][j - 1] + 1,
-          matrix[i - 1][j] + 1
-        );
-      }
-    }
-  }
-  return matrix[b.length][a.length];
-}
-
-function normalizeSearchText(value) {
-  return String(value || "")
-    .toLowerCase()
-    .replace(/\bstreet\b/g, "st")
-    .replace(/\bavenue\b/g, "ave")
-    .replace(/\bboulevard\b/g, "blvd")
-    .replace(/\broad\b/g, "rd")
-    .replace(/\bdrive\b/g, "dr")
-    .replace(/\blane\b/g, "ln")
-    .replace(/\bcourt\b/g, "ct")
-    .replace(/\bnorth\b/g, "n")
-    .replace(/\bsouth\b/g, "s")
-    .replace(/\beast\b/g, "e")
-    .replace(/\bwest\b/g, "w")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .replace(/\s+/g, " ");
-}
-
-function getListingSearchValues(listing) {
-  return [
-    listing.title,
-    listing.display_title,
-    listing.description,
-    listing.display_address,
-    listing.addressText,
-    listing.address_text,
-    listing.street_address,
-    listing.city,
-    listing.state,
-    listing.zip,
-    listing.zip_code,
-    listing.listingNumber,
-    listing.halloween_listing_number,
-    listing.category,
-    ...(listing.categories || []),
-    listing.halloween_contributor_name,
-  ].filter(Boolean);
-}
-
-function fuzzyMatchString(query, text) {
-  if (!query || !text) return false;
-  const q = normalizeSearchText(query);
-  const t = normalizeSearchText(text);
-  if (!q || !t) return false;
-  if (t.includes(q)) return true;
-
-  const queryWords = q.split(" ").filter(Boolean);
-  const textWords = t.split(" ").filter(Boolean);
-
-  return queryWords.every((qw) => {
-    return textWords.some((tw) => {
-      if (tw.startsWith(qw) || qw.startsWith(tw)) return true;
-      const allowedDistance = qw.length <= 4 ? 1 : 2;
-      if (Math.abs(tw.length - qw.length) > allowedDistance) return false;
-      return levenshteinDistance(qw, tw) <= allowedDistance;
-    });
-  });
-}
-
-function listingMatchesQuery(listing, query, isFuzzy) {
-  if (!query) return true;
-  const q = normalizeSearchText(query);
-  const values = getListingSearchValues(listing);
-  if (!q) return true;
-
-  if (!isFuzzy) {
-    return values.some((value) => normalizeSearchText(value).includes(q));
-  }
-
-  return values.some((value) => fuzzyMatchString(q, value));
-}
-
 export default function HomePage({ mapboxPreview = false }) {
   useEffect(() => {
     document.title = "Yardit | Find Yard Sales & Community Events";
@@ -524,10 +425,11 @@ export default function HomePage({ mapboxPreview = false }) {
   const [vendorSearchMode, setVendorSearchMode] = useState(returnSearch?.mode || "all");
   const [searchQuery, setSearchQuery] = useState(returnSearch?.query || "");
   const [showSearchSuggestions, setShowSearchSuggestions] = useState(Boolean(returnSearch));
+  const [submittedSearch, setSubmittedSearch] = useState(null);
   const vendorOnly = vendorSearchMode !== "all";
   const liveOnly = vendorSearchMode === "live";
   const searchVendors = showSearchSuggestions && (vendorOnly || searchQuery.trim().length >= 2);
-  const vendorResults = usePublicVendorDirectory(searchQuery, liveOnly, searchVendors);
+  const vendorResults = usePublicVendorDirectory(searchQuery, liveOnly, searchVendors, !vendorOnly);
   const [selectedCategories, setSelectedCategories] = useState([]);
   const getSavedLocation = () => {
     try {
@@ -844,7 +746,7 @@ export default function HomePage({ mapboxPreview = false }) {
   const emergencyCostLock = String(costSettingValue("cost_emergency_lock", "false")).toLowerCase() === "true";
   const mapboxCostEnabled = String(costSettingValue("cost_mapbox_enabled", "true")).toLowerCase() !== "false";
 
-  const { data: publicMapData = {}, isLoading: isLoadingPublicMapData } = useQuery({
+  const { data: publicMapData = {}, isLoading: isLoadingPublicMapData, isFetching: fetchingPublicMap } = useQuery({
     queryKey: ["publicMapData"],
     queryFn: async () => {
       const response = await base44.functions.invoke("getPublicMapData", {});
@@ -854,22 +756,23 @@ export default function HomePage({ mapboxPreview = false }) {
     enabled: isPublicHomeMode
   });
 
-  const { data: privateListings = [], isLoading: isLoadingPrivateListings } = useQuery({
+  const { data: privateListings = [], isLoading: isLoadingPrivateListings, isFetching: fetchingListings } = useQuery({
     queryKey: ["listings", "private"],
     queryFn: () => base44.entities.Listing.list("-created_date"),
     initialData: [],
     enabled: !isPublicHomeMode
   });
 
-  const { data: privateHalloweenLocations = [], isLoading: isLoadingHalloweenLocations } = useQuery({
+  const { data: privateHalloweenLocations = [], isLoading: isLoadingHalloweenLocations, isFetching: fetchingHalloween } = useQuery({
     queryKey: ["halloweenLocations", "private"],
     queryFn: () => base44.entities.Location.filter({ type: "halloween_candy", status: "active" }, "-created_date"),
     initialData: [],
     enabled: !isPublicHomeMode
   });
 
-  const halloweenLocations = (isPublicHomeMode ? (publicMapData.halloweenLocations || []) : privateHalloweenLocations)
-    .filter((item) => canCurrentUserSeeAdDemo(item, user));
+  const halloweenLocations = useMemo(() => (isPublicHomeMode ? (publicMapData.halloweenLocations || []) : privateHalloweenLocations)
+    .filter((item) => canCurrentUserSeeAdDemo(item, user)),
+    [isPublicHomeMode, publicMapData.halloweenLocations, privateHalloweenLocations, user]);
 
   const halloweenMapListings = useMemo(() => halloweenLocations.map((location) => ({
     ...location,
@@ -892,9 +795,10 @@ export default function HomePage({ mapboxPreview = false }) {
     halloweenTeaser: Boolean(location.teaser_until || location.display_title?.toLowerCase().includes("coming")),
   })).filter((listing) => Number.isFinite(listing.lat) && Number.isFinite(listing.lng)), [halloweenLocations]);
 
-  const baseListings = (isPublicHomeMode ? publicMapData.listings || [] : privateListings)
-    .filter((item) => canCurrentUserSeeAdDemo(item, user));
-  const listings = [...baseListings, ...halloweenMapListings];
+  const listings = useMemo(() => {
+    const base = isPublicHomeMode ? publicMapData.listings || [] : privateListings;
+    return [...base.filter((item) => canCurrentUserSeeAdDemo(item, user)), ...halloweenMapListings];
+  }, [isPublicHomeMode, publicMapData.listings, privateListings, user, halloweenMapListings]);
   const isLoading = (isPublicHomeMode ? isLoadingPublicMapData : isLoadingPrivateListings) || isLoadingHalloweenLocations;
 
   useEffect(() => {
@@ -915,44 +819,6 @@ export default function HomePage({ mapboxPreview = false }) {
       unsubscribeHalloween();
     };
   }, [queryClient, isPublicHomeMode]);
-
-  // Map movement on city search
-  useEffect(() => {
-    if (!searchQuery || vendorOnly) return;
-    const timeoutId = setTimeout(() => {
-      const q = searchQuery.toLowerCase().trim();
-      if (!q) return;
-
-      // Priority Rule: Keep current behavior if exact title or listing number match
-      const exactListingMatch = listings.find(
-        (l) =>
-        l.title?.toLowerCase().trim() === q ||
-        l.listingNumber && l.listingNumber.toLowerCase().trim() === q
-      );
-
-      if (exactListingMatch) return;
-
-      // City Search Detection
-      const cityListings = listings.filter(
-        (l) => l.city && l.city.toLowerCase().trim() === q
-      );
-
-      if (cityListings.length > 0) {
-        const validListings = cityListings.filter(
-          (l) => typeof l.lat === "number" && typeof l.lng === "number" && isFinite(l.lat) && isFinite(l.lng)
-        );
-
-        if (validListings.length > 0) {
-          const avgLat = validListings.reduce((sum, l) => sum + l.lat, 0) / validListings.length;
-          const avgLng = validListings.reduce((sum, l) => sum + l.lng, 0) / validListings.length;
-          setMapCenter([avgLat, avgLng]);
-          setMapZoom(12); // Reasonable city-level zoom
-        }
-      }
-    }, 700);
-
-    return () => clearTimeout(timeoutId);
-  }, [searchQuery, listings, vendorOnly]);
 
   // Focus on a specific listing from URL param
   const focusListing = useMemo(() => {
@@ -1015,7 +881,7 @@ export default function HomePage({ mapboxPreview = false }) {
     enabled: !isPublicHomeMode
   });
 
-  const { data: privateVendorEvents = [] } = useQuery({
+  const { data: privateVendorEvents = [], isFetching: fetchingEvents } = useQuery({
     queryKey: ["publicVendorEvents"],
     queryFn: () => base44.entities.VendorEvent.list("startDateTime"),
     initialData: [],
@@ -1058,7 +924,7 @@ export default function HomePage({ mapboxPreview = false }) {
   const vendorAccounts = isPublicHomeMode ? publicMapData.vendorAccounts || [] : privateVendorAccounts;
   const vendorPins = isPublicHomeMode ? publicMapData.vendorPins || [] : privateVendorPins;
   const vendorCheckIns = isPublicHomeMode ? publicMapData.vendorCheckIns || [] : privateVendorCheckIns;
-  const vendorEvents = isPublicHomeMode ? publicMapData.vendorEvents || [] : privateVendorEvents;
+  const vendorEvents = isPublicHomeMode ? publicMapData.vendorEvents || EMPTY_RESULTS : privateVendorEvents;
   const promoDiscoveryCodes = isPublicHomeMode ? publicMapData.promoDiscoveryCodes || [] : privatePromoDiscoveryCodes;
   const { data: specialtyMarqueeApprovals = [] } = useQuery({
     queryKey: ["publicSpecialtyMarqueeApprovals"],
@@ -1097,140 +963,110 @@ export default function HomePage({ mapboxPreview = false }) {
     }
   }, [requestedEventId, requestedVendorEvent, canPreviewRequestedVendorEvent]);
 
-  const searchSuggestions = useMemo(() => {
-    const query = normalizeSearchText(searchQuery);
-    if (vendorOnly || query.length < 2) return [];
+  const mixedSearch = searchVendors && !vendorOnly;
+  const holidaySeason = isHolidayLightsSeason(scheduleNow, { lat: mapCenter[0], lng: mapCenter[1] });
+  const holidaySearch = useQuery({
+    queryKey: ["holidayLights", "publicSearch"],
+    enabled: mixedSearch && holidaySeason,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data } = await base44.functions.invoke("getPublicMapData", { holidayLights: true });
+      return data.items || [];
+    },
+  });
 
-    const suggestions = [];
-    const seen = new Set();
-
-    const addSuggestion = (label, type = "text", listingId = null) => {
-      const clean = String(label || "").trim();
-      const key = normalizeSearchText(clean);
-      if (!clean || !key || seen.has(key)) return;
-      seen.add(key);
-      suggestions.push({ label: clean, type, listingId });
-    };
-
-    FALLBACK_CITY_SUGGESTIONS.forEach((city) => {
-      if (fuzzyMatchString(query, city)) addSuggestion(city, "city");
+  const publicSearchListings = useMemo(() => mixedSearch ? listings.filter((listing) => {
+    if (!canCurrentUserSeeAdDemo(listing, null)) return false;
+    if (listing.halloweenSpotSource === "Location") return isHalloweenSpotVisible(listing, scheduleNow);
+    return isPubliclyVisibleListing(listing, {
+      now: scheduleNow,
+      enableDailyPreviewPins: ["active", "scheduled", "activated", "activated_locked"].includes(listing.status),
     });
+  }) : [], [listings, mixedSearch, scheduleNow]);
 
-    listings
-      .filter((listing) => listingMatchesQuery(listing, query, true))
-      .forEach((listing) => {
-        const address = listing.addressText || listing.display_address || listing.address_text || listing.street_address || "";
-        const title = listing.title || listing.display_title || "Listing";
-        addSuggestion(address ? `${title} — ${address}` : title, "listing", listing.id);
-      });
+  const localSearchOptions = useMemo(() => mixedSearch ? buildMapListingOptions({
+    query: searchQuery,
+    listings: publicSearchListings,
+    events: vendorEvents.filter((event) => isPublishedVendorEvent(event, scheduleNow)),
+    holidayLights: holidaySeason ? holidaySearch.data : [],
+    cities: [...FALLBACK_CITY_SUGGESTIONS, ...publicSearchListings.map((item) => [item.city, item.state].filter(Boolean).join(", ")).filter(Boolean)],
+  }) : [], [mixedSearch, searchQuery, publicSearchListings, vendorEvents, scheduleNow, holidaySeason, holidaySearch.data]);
 
-    return suggestions.slice(0, 8);
-  }, [listings, searchQuery, vendorOnly]);
-
-  const searchOptions = searchSuggestions.map((item) => ({ ...item, key: item.type + ":" + (item.listingId || item.label) }));
-  for (const vendor of vendorResults.visible.slice(0, 5)) {
-    const category = vendor.business_category || "Vendor";
-    searchOptions.push({
-      key: "vendor:" + vendor.id, type: "vendor", id: vendor.id,
-      label: getVendorDisplayName(vendor) || "Vendor",
-      detail: Date.parse(vendor.live_until) > vendorResults.now ? category + " · Checked in now" : category,
-    });
-  }
-  if (searchVendors && (vendorResults.visible.length || vendorResults.directory.hasNextPage || vendorResults.directory.isError)) {
+  const rankedOptions = rankMapSearchOptions(searchQuery, vendorResults.visible, localSearchOptions, vendorResults.now);
+  const loadingMapRecords = isPublicHomeMode ? fetchingPublicMap && !publicMapData.listings :
+    (fetchingListings && !privateListings.length) || (fetchingEvents && !privateVendorEvents.length) ||
+    (fetchingHalloween && !privateHalloweenLocations.length);
+  const loadingMatches = vendorResults.loading || (mixedSearch && (loadingMapRecords || (holidaySeason && holidaySearch.isLoading)));
+  // Hold address-only suggestions while a matching Yardit profile could still arrive.
+  const readyOptions = loadingMatches ? rankedOptions.filter((option) => option.rank < 5) : rankedOptions;
+  const searchOptions = readyOptions.slice(0, vendorOnly ? 5 : 12);
+  if (searchVendors && (vendorResults.directory.hasNextPage || vendorResults.directory.isError ||
+      vendorResults.visible.some((account) => !/organizer|league|team/.test(account.organization_type || "")))) {
     searchOptions.push({ key: "directory", type: "directory", label: "View all vendor results" });
   }
+
   let searchStatus = "";
   if (searchVendors) {
-    if (vendorResults.loading) searchStatus = "Searching vendors…";
-    else if (vendorResults.directory.isError) searchStatus = "Vendor results couldn’t load.";
+    if (loadingMatches) searchStatus = vendorOnly ? "Searching vendors…" : "Searching Yardit…";
+    else if (vendorResults.directory.isError) searchStatus = "Business profiles couldn’t load.";
     else if (!searchOptions.length) searchStatus = liveOnly ? "No checked-in vendors match." : vendorOnly ? "No vendors match." : "No matching results.";
   }
 
-  function openVendorResult(option) {
-    try {
-      sessionStorage.setItem("yardit_vendor_search_return", JSON.stringify({
-        route: location.pathname + location.search, query: searchQuery, mode: vendorSearchMode,
-      }));
-    } catch { /* Navigation also works without storage. */ }
-    const target = option.type === "vendor"
-      ? "/VendorPublicPage?accountId=" + encodeURIComponent(option.id)
-      : vendorDirectoryUrl(searchQuery, liveOnly);
-    navigate(target);
-  }
-
-
-  const focusSearchListing = useCallback((listing) => {
-    if (!listing || !Number.isFinite(Number(listing.lat)) || !Number.isFinite(Number(listing.lng))) return false;
-    setView("map");
-    setMapCenter([Number(listing.lat), Number(listing.lng)]);
-    setMapZoom(16);
-    setSelectedListingId(listing.id);
-    setActiveFocusListing({ listing, fromUrl: false });
-    return true;
-  }, []);
-
-  const centerSearchCity = useCallback((cityNameRaw) => {
-    const cityName = String(cityNameRaw || "").split(",")[0].trim().toLowerCase();
-    const cityListings = listings.filter((listing) => listing.city?.toLowerCase().trim() === cityName);
-    const validListings = cityListings.filter((listing) => Number.isFinite(Number(listing.lat)) && Number.isFinite(Number(listing.lng)));
-    if (validListings.length === 0) return false;
-
-    const avgLat = validListings.reduce((sum, listing) => sum + Number(listing.lat), 0) / validListings.length;
-    const avgLng = validListings.reduce((sum, listing) => sum + Number(listing.lng), 0) / validListings.length;
-    setView("map");
-    setMapCenter([avgLat, avgLng]);
-    setMapZoom(12);
-    return true;
-  }, [listings]);
-
-  const handleSearchSuggestionSelect = useCallback((suggestion) => {
-    const label = typeof suggestion === "string" ? suggestion : suggestion.label;
-    setSearchQuery(label);
+  function selectSearchOption(option) {
+    setSubmittedSearch(null);
     setShowSearchSuggestions(false);
-
-    if (suggestion?.type === "listing" && suggestion.listingId) {
-      const listing = listings.find((item) => item.id === suggestion.listingId);
-      if (focusSearchListing(listing)) return;
+    if (["vendor", "directory", "event", "holiday"].includes(option.type)) {
+      try {
+        sessionStorage.setItem("yardit_vendor_search_return", JSON.stringify({
+          route: location.pathname + location.search, query: searchQuery, mode: vendorSearchMode,
+        }));
+      } catch { /* Navigation also works without storage. */ }
+      if (option.type === "directory") navigate(vendorDirectoryUrl(searchQuery, liveOnly));
+      else if (option.type === "vendor") navigate("/VendorPublicPage?accountId=" + encodeURIComponent(option.id));
+      else if (option.type === "event") navigate("/VendorEventPublicPage?id=" + encodeURIComponent(option.id));
+      else navigate("/HolidayLightsDetail?id=" + encodeURIComponent(option.id));
+      return;
     }
-
-    if (suggestion?.type === "city" && centerSearchCity(label)) return;
-
-    const match = listings.find((listing) => listingMatchesQuery(listing, label, false)) ||
-      listings.find((listing) => listingMatchesQuery(listing, label, true));
-    if (focusSearchListing(match)) return;
-
-    centerSearchCity(label);
-  }, [listings, focusSearchListing, centerSearchCity]);
+    setSearchQuery(option.label);
+    if (option.type === "listing") {
+      const listing = publicSearchListings.find((item) => item.id === option.id);
+      if (!listing) return;
+      setView("map");
+      setMapCenter([Number(listing.lat), Number(listing.lng)]);
+      setMapZoom(16);
+      setSelectedListingId(listing.id);
+      setActiveFocusListing({ listing, fromUrl: false });
+    } else if (option.type === "city") {
+      const city = normalizeMapSearch(option.label.split(",")[0]);
+      const nearby = publicSearchListings.filter((item) => normalizeMapSearch(item.city) === city);
+      if (nearby.length) {
+        const center = ["lat", "lng"].map((key) => nearby.reduce((sum, item) => sum + Number(item[key]), 0) / nearby.length);
+        setView("map");
+        setMapCenter(center);
+        setMapZoom(12);
+      }
+    }
+  }
 
   function handleSearchSubmit() {
-    const query = searchQuery.trim();
     setShowSearchSuggestions(true);
-    if (vendorOnly) {
-      openVendorResult({ type: "directory" });
-      return;
-    }
-    if (!query) return;
-    const exactVendor = vendorResults.visible.find((vendor) => getVendorDisplayName(vendor).toLowerCase() === query.toLowerCase());
-    if (exactVendor) {
-      openVendorResult({ type: "vendor", id: exactVendor.id });
-      return;
-    }
-
-    const exactCity = listings.some((listing) => normalizeSearchText(listing.city) === normalizeSearchText(query));
-    if (exactCity && centerSearchCity(query)) {
-      setShowSearchSuggestions(false);
-      return;
-    }
-
-    const matches = listings.filter((listing) => listingMatchesQuery(listing, query, false));
-    const fuzzyMatches = matches.length > 0 ? matches : listings.filter((listing) => listingMatchesQuery(listing, query, true));
-    if (fuzzyMatches.length > 0) {
-      focusSearchListing(fuzzyMatches[0]);
-      setShowSearchSuggestions(false);
-    } else if (vendorResults.visible.length) {
-      openVendorResult({ type: "directory" });
-    }
+    if (searchQuery.trim().length >= 2) setSubmittedSearch(searchQuery);
+    else if (vendorOnly) selectSearchOption({ type: "directory" });
   }
+
+  // A fast Enter must resolve the same top result as a tap after the search finishes.
+  useEffect(() => {
+    if (submittedSearch === null) return;
+    if (!showSearchSuggestions || submittedSearch !== searchQuery) {
+      setSubmittedSearch(null);
+      return;
+    }
+    const exactProfileReady = rankedOptions[0]?.type === "vendor" && rankedOptions[0].rank === 0;
+    if (loadingMatches && !exactProfileReady) return;
+    if (rankedOptions.length) selectSearchOption(rankedOptions[0]);
+    else if (vendorOnly) selectSearchOption({ type: "directory" });
+    else setSubmittedSearch(null);
+  });
 
   const handleListViewRefresh = useCallback(async () => {
     await Promise.all(isPublicHomeMode ? [
@@ -1716,10 +1552,7 @@ export default function HomePage({ mapboxPreview = false }) {
             <MapSearchField inputRef={mapSearchRef} value={searchQuery} onChange={setSearchQuery}
               mode={vendorSearchMode} open={showSearchSuggestions} setOpen={setShowSearchSuggestions}
               options={searchOptions} onSubmit={handleSearchSubmit} status={searchStatus}
-              onSelect={(option) => {
-                if (option.type === "vendor" || option.type === "directory") openVendorResult(option);
-                else handleSearchSuggestionSelect(option);
-              }}
+              onSelect={selectSearchOption}
               onClear={() => {
                 setSearchQuery(""); setSelectedListingId(null); setActiveFocusListing(null);
                 setShowSearchSuggestions(vendorOnly);

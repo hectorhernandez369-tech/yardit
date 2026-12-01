@@ -134,3 +134,44 @@ test('live badges only cover active owned pins, valid coordinates, and started, 
   assert.equal((await call({ query: 'x'.repeat(101) })).status, 400);
   assert.equal((await call({ cursor: {} })).status, 400);
 });
+
+test('mixed map suggestions find the registered public name across accents and crowded pages', async () => {
+  const generic = Array.from({ length: 30 }, (_, n) => ({
+    id: 'generic-' + n, business_name: 'A Catering Vendor ' + n, business_category: 'Jalapeno Grill',
+  }));
+  const partial = { id: 'partial', business_name: 'A Taste of Jalapeño Grill' };
+  const exact = { id: 'exact', business_name: 'The Jalapeño Grill', organization_type: 'food_truck' };
+  const call = directory([...generic, partial, exact,
+    { ...exact, id: 'inactive', is_active: false }, { ...exact, id: 'demo', is_demo_vendor: true },
+    { ...exact, id: 'internal', is_internal_admin_vendor: true },
+  ]);
+  for (const query of ['Jalapeno Grill', 'jalapeño grill', 'THE JALAPEÑO GRILL'.normalize('NFD')]) {
+    const page = await call({ query, includeOrganizers: true });
+    assert.equal(page.status, 200);
+    assert.equal(page.vendors.length, 24);
+    assert.deepEqual(page.vendors.slice(0, 2).map(row => row.id), ['exact', 'partial']);
+    assert.equal(page.vendors[0].organization_type, 'food_truck');
+    assert.equal(new Set(page.vendors.map(row => row.id)).size, 24);
+    assert.equal(page.next_cursor, null);
+  }
+});
+
+test('mixed maps include public organizers, preserve private fields, and fold apostrophes within names', async () => {
+  const call = directory([
+    { id: 'market', organization_type: 'event_organizer', business_name: 'O’Reilly’s Cafe\u0301', owner_email: 'private' },
+    { id: 'truck', business_name: "Rosa's Tacos", vendor_tier: 'free' },
+    { id: 'legacy', business_name: 'Main Street Events', vendor_tier: 'event_organizer' },
+  ]);
+  for (const query of ["O'reilly's Café", 'oreillys cafe', 'O’Reilly’s Café']) {
+    const mixed = await call({ query, includeOrganizers: true });
+    assert.deepEqual(mixed.vendors.map(v => v.id), ['market']);
+    assert.equal(mixed.vendors[0].organization_type, 'event_organizer');
+    assert.equal('owner_email' in mixed.vendors[0], false);
+    assert.deepEqual((await call({ query })).vendors, []);
+  }
+  assert.equal((await call({ query: 'Rosas Tacos' })).vendors[0].id, 'truck');
+  assert.equal((await call({ query: 'Main Street', includeOrganizers: true })).vendors[0].organization_type, 'event_organizer');
+  assert.deepEqual((await call({ query: "''", includeOrganizers: true })).vendors, []);
+  assert.deepEqual((await call({ query: '.*', includeOrganizers: true })).vendors, []);
+  assert.equal((await call({ query: 'Market', includeOrganizers: 'true' })).status, 400);
+});
