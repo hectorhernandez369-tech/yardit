@@ -1,6 +1,7 @@
 import React, { useId, useState } from "react";
 import { MapPin, Search, Store, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export default function MapSearchField({
   inputRef, value, onChange, onClear, mode, open, setOpen,
@@ -61,7 +62,14 @@ export default function MapSearchField({
                 aria-selected={index === activeIndex} onMouseDown={(event) => event.preventDefault()}
                 onClick={() => onSelect(option)}
                 className="flex min-h-11 w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 aria-selected:bg-slate-100">
-                <Icon className="h-4 w-4 shrink-0 text-[#30675F]" aria-hidden="true" />
+                {option.type === "vendor" ? (
+                  <Avatar className="h-8 w-8 rounded-md border border-slate-200 bg-white" aria-hidden="true">
+                    <AvatarImage src={option.logoUrl} alt="" className="object-contain" />
+                    <AvatarFallback className="rounded-md bg-slate-50">
+                      <Store className="h-4 w-4 text-[#30675F]" />
+                    </AvatarFallback>
+                  </Avatar>
+                ) : <Icon className="h-4 w-4 shrink-0 text-[#30675F]" aria-hidden="true" />}
                 <span className="min-w-0 break-words">{option.label}{option.detail && <small className="block text-xs text-slate-500">{option.detail}</small>}</span>
               </button>;
             })}
