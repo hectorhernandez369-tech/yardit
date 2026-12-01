@@ -408,6 +408,7 @@ export default function HomePage({ mapboxPreview = false }) {
     return () => { pendingAccount.current = null; };
   }, [location.key]);
   const vendorMarkerRefs = useRef({});
+  const [openVendorCheckInId, setOpenVendorCheckInId] = useState(null);
   const [view, setView] = useState("map");
   const [reportTarget, setReportTarget] = useState(null);
   const [showFilterModal, setShowFilterModal] = useState(false);
@@ -2141,6 +2142,10 @@ export default function HomePage({ mapboxPreview = false }) {
                   key={`vendor-${checkIn.id}`}
                   ref={(marker) => { if (marker) vendorMarkerRefs.current[checkIn.id] = marker; else delete vendorMarkerRefs.current[checkIn.id]; }}
                   position={[checkIn.checkin_latitude, checkIn.checkin_longitude]}
+                  eventHandlers={{
+                    popupopen: () => setOpenVendorCheckInId(checkIn.id),
+                    popupclose: () => setOpenVendorCheckInId((current) => current === checkIn.id ? null : current)
+                  }}
                   icon={getVendorMarkerIcon({ pin, account, checkIn })}>
                   
                   <Popup minWidth={260} maxWidth={292} className="yardit-vendor-popup">
@@ -2148,6 +2153,7 @@ export default function HomePage({ mapboxPreview = false }) {
                       pin={pin}
                       account={account}
                       checkIn={checkIn}
+                      shareActive={openVendorCheckInId === checkIn.id}
                       added={isVendorStop}
                       onViewPage={() => navigate("/VendorPublicPage?accountId=" + encodeURIComponent(account.id))}
                       onAddToMap={() => guardAction(() => addToHunt(vendorStop), {

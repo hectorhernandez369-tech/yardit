@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { getVendorDisplayName } from "@/lib/vendorAccountIdentity";
 import VendorPinShareButton from "./VendorPinShareButton";
 
-export default function VendorPinPopupCard({ pin, account, checkIn, added, onViewPage, onAddToMap }) {
+export default function VendorPinPopupCard({ pin, account, checkIn, added, onViewPage, onAddToMap, shareActive = true }) {
   const name = getVendorDisplayName(account) || pin.pin_name || "Vendor";
   const pinName = String(pin.pin_name || "").trim();
   const separatePinName = pinName && pinName.toLowerCase() !== name.trim().toLowerCase();
@@ -57,7 +57,7 @@ export default function VendorPinPopupCard({ pin, account, checkIn, added, onVie
           className="h-10 gap-1 rounded-lg border-slate-200 px-2 text-xs text-[#30675F] shadow-none hover:bg-[#F1F6F3]">
           {added ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}{added ? "Added" : "Add to Map"}
         </Button>
-        <VendorPinShareButton pin={pin} account={account} checkIn={checkIn} iconOnly />
+        <VendorPinShareButton pin={pin} account={account} checkIn={checkIn} active={shareActive} iconOnly />
       </div>
     </article>
   );
