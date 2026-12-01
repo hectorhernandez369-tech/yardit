@@ -58,6 +58,8 @@ export function buildVendorStopShare({ pin, account, checkIn, origin, now = new 
   if (!['https:', 'http:'].includes(url.protocol)) return null;
   url.searchParams.set('vendorPin', pin.id);
   url.searchParams.set('vendorCheckIn', checkIn.id);
+  const mapUrl = url.href;
+  url.pathname = '/functions/shareVendorStop';
   const name = cleanText(getVendorDisplayName(account)) || cleanText(account.business_name) || cleanText(pin.pin_name) || 'This vendor';
   const pinName = cleanText(pin.pin_name);
   const address = cleanText(checkIn.checkin_display_address) || 'Location on map';
@@ -65,5 +67,5 @@ export function buildVendorStopShare({ pin, account, checkIn, origin, now = new 
   const title = `${name} — Here now!`;
   const text = [title, pinName && pinName.toLocaleLowerCase('en-US') !== name.toLocaleLowerCase('en-US') ? pinName : '',
     `Hours: ${hours}`, `Location: ${address}`, 'View this stop on Yardit.'].filter(Boolean).join('\n');
-  return { title, text, url: url.href, name, pinName, address, hours, timeZone: times.timeZone, endsAt: times.end.toISOString() };
+  return { title, text, url: url.href, mapUrl, name, pinName, address, hours, timeZone: times.timeZone, endsAt: times.end.toISOString() };
 }

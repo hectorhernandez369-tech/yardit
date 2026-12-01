@@ -13,7 +13,7 @@ export default function useVendorStopMetadata({ pinId, checkInId, stop, unavaila
       : unavailable ? "This check-in is no longer active. Open Yardit to find current vendor locations."
         : "Check this vendor's current hours and location on Yardit.";
     const logo = stop?.pin?.pin_logo_url || stop?.account?.business_logo;
-    const values = { description, "og:title": title, "og:description": description, "og:url": share?.url || url.href,
+    const values = { description, "og:title": title, "og:description": description, "og:url": share?.mapUrl || url.href,
       "og:type": "website", "twitter:title": title, "twitter:description": description, "twitter:card": "summary" };
     if (share && logo) Object.assign(values, { "og:image": logo, "twitter:image": logo, "og:image:alt": `${share.name} logo` });
     const originalTitle = document.title;
