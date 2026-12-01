@@ -24,6 +24,7 @@ export function rankMapSearchOptions(query, accounts, mapResults, now) {
     ].filter(Boolean).join(" · ");
     return {
       key: "vendor:" + account.id, id: account.id, type: "vendor", label, detail, liveCheckIn,
+      logoUrl: account.business_logo || "",
       nameMatch: account.name_match === true || Number.isFinite(rank), rank: Math.min(rank, 3),
     };
   });
