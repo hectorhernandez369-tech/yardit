@@ -83,7 +83,7 @@ import HalloweenSpotPopupCard from "@/components/map/HalloweenSpotPopupCard";
 import HalloweenPopupViewport from "@/components/map/HalloweenPopupViewport";
 import HalloweenLikeButton from "@/components/halloween/HalloweenLikeButton";
 import HalloweenClusterGroup from "@/components/map/HalloweenClusterGroup";
-import VendorPinShareButton from "@/components/map/VendorPinShareButton";
+import VendorPinPopupCard from "@/components/map/VendorPinPopupCard";
 import VendorPinLinkFocus from "@/components/map/VendorPinLinkFocus";
 import useVendorPinLink from "@/components/map/useVendorPinLink";
 
@@ -2141,51 +2141,22 @@ export default function HomePage({ mapboxPreview = false }) {
                   position={[checkIn.checkin_latitude, checkIn.checkin_longitude]}
                   icon={getVendorMarkerIcon({ pin, account, checkIn })}>
                   
-                  <Popup minWidth={230} className="leaflet-popup-transparent">
-                    <div className="space-y-2 p-0.5 rounded-xl overflow-hidden backdrop-blur-md bg-white/90 border border-white/40 shadow-lg">
-                      <div className="flex items-center gap-2">
-                        {(pin.pin_logo_url || account.business_logo) && <img src={pin.pin_logo_url || account.business_logo} alt={account.business_name || pin.pin_name} className="h-9 w-9 rounded-full object-cover border" />}
-                        <div className="min-w-0">
-                          <p className="font-bold text-sm text-[#2C4F4E] truncate">{account.business_name || "Vendor Business"}</p>
-                          <p className="text-[11px] text-slate-500">Ends {format(new Date(checkIn.checkin_end_time), "h:mm a")}</p>
-                        </div>
-                      </div>
-                      <p className="text-xs font-semibold text-slate-700">{pin.pin_name}</p>
-                      {pin.description && <p className="text-xs text-slate-600 line-clamp-2">{pin.description}</p>}
-                      <p className="text-xs text-slate-600">{checkIn.checkin_display_address || "Live vendor location"}</p>
-                      <div className="flex gap-1.5 pt-1">
-                        <Button
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/VendorPublicPage?accountId=${account.id}`);
-                          }}
-                          className="h-7 flex-1 bg-[#5DADA5] px-2 text-[11px] text-white hover:bg-[#4A9B93]">
-                          
-                          View Page
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={isVendorStop}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            guardAction(() => addToHunt(vendorStop), {
-                              allowGuest: isGuest && huntStops.length < 2,
-                              modal: {
-                                title: "Create a Free Account to Save More Stops",
-                                description: "Guests can preview up to 2 map stops.",
-                                detail: "Create a free account to save more stops and continue your route."
-                              }
-                            });
-                          }}
-                          className="h-7 flex-1 px-2 text-[11px]">
-                          
-                          {isVendorStop ? "Added" : "Add to Map"}
-                        </Button>
-                      </div>
-                      <VendorPinShareButton pin={pin} account={account} checkIn={checkIn} />
-                    </div>
+                  <Popup minWidth={260} maxWidth={292} className="yardit-vendor-popup">
+                    <VendorPinPopupCard
+                      pin={pin}
+                      account={account}
+                      checkIn={checkIn}
+                      added={isVendorStop}
+                      onViewPage={() => navigate("/VendorPublicPage?accountId=" + encodeURIComponent(account.id))}
+                      onAddToMap={() => guardAction(() => addToHunt(vendorStop), {
+                        allowGuest: isGuest && huntStops.length < 2,
+                        modal: {
+                          title: "Create a Free Account to Save More Stops",
+                          description: "Guests can preview up to 2 map stops.",
+                          detail: "Create a free account to save more stops and continue your route."
+                        }
+                      })}
+                    />
                   </Popup>
                 </Marker>);
 

@@ -539,6 +539,38 @@ button:focus-visible {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18) !important;
 }
 
+/* Vendor cards keep a compact, opaque surface on either map style. */
+.leaflet-popup.yardit-vendor-popup .leaflet-popup-content-wrapper {
+  padding: 0;
+  border: 1px solid #dbe5df;
+  border-radius: 18px;
+  background: #fff !important;
+  box-shadow: 0 12px 32px rgba(27, 57, 49, 0.18) !important;
+}
+.leaflet-popup.yardit-vendor-popup .leaflet-popup-content {
+  width: 292px !important;
+  max-width: calc(100vw - 36px);
+  margin: 0 !important;
+  font-family: inherit;
+}
+.leaflet-popup.yardit-vendor-popup .leaflet-popup-tip {
+  background: #fff;
+  box-shadow: 3px 3px 6px rgba(27, 57, 49, 0.08);
+}
+.leaflet-popup.yardit-vendor-popup .leaflet-popup-close-button {
+  top: 8px !important;
+  right: 8px !important;
+  width: 28px !important;
+  height: 28px !important;
+  line-height: 26px !important;
+  color: #64748b !important;
+  background: #f8faf9 !important;
+  box-shadow: none !important;
+}
+.leaflet-popup.yardit-vendor-popup .vendor-pin-description {
+  margin-top: 8px !important;
+}
+
 /* Halloween popup keeps its themed overflow while sharing standard popup positioning. */
 .leaflet-popup.yardit-halloween-popup .leaflet-popup-content,
 .leaflet-popup.yardit-halloween-popup .leaflet-popup-content-wrapper {
