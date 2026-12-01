@@ -20,7 +20,8 @@ test('shares the current visit, public vendor identity, hours, address, and exac
   assert.equal(share.text, 'YARDIT — Here now!\nTruck 1\nHours: Tue, Dec 1, 2026 · 9:12 AM–1:12 PM PST\nLocation: 300 East Olive Avenue, Porterville, California\nView this stop on Yardit.');
   assert.equal(share.timeZone, 'America/Los_Angeles');
   assert.equal(share.endsAt, '2026-12-01T21:12:00.000Z');
-  assert.equal(share.url, 'https://yardit.app/?vendorPin=69fbf562a9518a824db7ea98&vendorCheckIn=6b0f0009c9cf8ca1cf7d2aeb');
+  assert.equal(share.url, 'https://yardit.app/functions/shareVendorStop?vendorPin=69fbf562a9518a824db7ea98&vendorCheckIn=6b0f0009c9cf8ca1cf7d2aeb');
+  assert.equal(share.mapUrl, 'https://yardit.app/?vendorPin=69fbf562a9518a824db7ea98&vendorCheckIn=6b0f0009c9cf8ca1cf7d2aeb');
   assert.doesNotMatch(JSON.stringify(share), /Private office|private@example|Yardit Business/);
 });
 
@@ -119,7 +120,7 @@ test('sharing preserves the current host while clearing unrelated paths, queries
   data.origin = 'https://preview.example.test/somewhere?private=value#old';
   const url = new URL(buildVendorStopShare(data).url);
   assert.equal(url.origin, 'https://preview.example.test');
-  assert.equal(url.pathname, '/');
+  assert.equal(url.pathname, '/functions/shareVendorStop');
   assert.equal(url.hash, '');
   assert.deepEqual([...url.searchParams.keys()], ['vendorPin', 'vendorCheckIn']);
   for (const origin of [undefined, '', 'not a URL', 'javascript:alert(1)', 'file:///tmp/app']) {
