@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Share2 } from "lucide-react";
+import { Loader2, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { isLiveVendorCheckIn } from "@/lib/vendorTiers";
 import { getShareMessage } from "@/lib/socialShareMessage";
 
-export default function VendorPinShareButton({ pin, account, checkIn }) {
+export default function VendorPinShareButton({ pin, account, checkIn, iconOnly = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const share = async (event) => {
@@ -35,9 +35,14 @@ export default function VendorPinShareButton({ pin, account, checkIn }) {
   };
   if (checkIn.status !== "live") return null;
   return <>
-    <Button size="sm" variant="outline" className="h-7 w-full gap-1.5 px-2 text-[11px]" onClick={share} disabled={busy}>
-      <Share2 className="h-3 w-3" />{busy ? "Sharing…" : "Share"}
+    <Button type="button" size={iconOnly ? "icon" : "sm"} variant="outline"
+      aria-label={iconOnly ? (busy ? "Sharing vendor location" : "Share vendor location") : undefined}
+      title={iconOnly ? "Share vendor location" : undefined}
+      className={iconOnly ? "h-10 w-10 rounded-lg border-slate-200 text-[#30675F] shadow-none hover:bg-[#F1F6F3]" : "h-7 w-full gap-1.5 px-2 text-[11px]"}
+      onClick={share} disabled={busy}>
+      {iconOnly && busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Share2 className="h-3 w-3" aria-hidden="true" />}
+      {!iconOnly && (busy ? "Sharing…" : "Share")}
     </Button>
-    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+    {error && <p role="alert" className={`text-xs text-destructive ${iconOnly ? "col-span-full" : ""}`}>{error}</p>}
   </>;
 }
