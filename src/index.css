@@ -282,10 +282,6 @@ button:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .yardit-shopper-guest-nav {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .yardit-mobile-nav-item {
     min-height: 3rem;
     border-radius: 1rem;
@@ -366,7 +362,6 @@ button:focus-visible {
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
 
-  .yardit-mobile-bottom-nav:not(.yardit-mobile-bottom-nav-guest) .yardit-mobile-nav-directory,
   .yardit-mobile-bottom-nav:not(.yardit-mobile-bottom-nav-guest) .yardit-mobile-nav-logo {
     grid-column: 1;
     grid-row: 1;
