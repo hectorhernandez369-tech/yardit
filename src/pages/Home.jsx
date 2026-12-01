@@ -86,6 +86,7 @@ import HalloweenClusterGroup from "@/components/map/HalloweenClusterGroup";
 import VendorPinPopupCard from "@/components/map/VendorPinPopupCard";
 import VendorPinLinkFocus from "@/components/map/VendorPinLinkFocus";
 import useVendorPinLink from "@/components/map/useVendorPinLink";
+import useVendorStopMetadata from "@/hooks/useVendorStopMetadata";
 
 const MARQUEE_RESTORED_KEY = "yardit_marquee_restored_id";
 const LINDSAY_PORTERVILLE_CENTER = [36.135, -119.055];
@@ -392,6 +393,7 @@ export default function HomePage({ mapboxPreview = false }) {
   const searchVisit = searchAccountId ? location.key : null;
   const { target: sharedVendorPin, loading: loadingVendorLink, unavailable: pinUnavailable } =
     useVendorPinLink(requestedVendorPinId, requestedCheckInId, searchVisit);
+  useVendorStopMetadata({ pinId: requestedVendorPinId, checkInId: requestedCheckInId, stop: sharedVendorPin, unavailable: pinUnavailable });
   const handledSearchVisit = useRef(null);
   useEffect(() => {
     if (!searchVisit || handledSearchVisit.current === searchVisit || (!sharedVendorPin && !pinUnavailable)) return;

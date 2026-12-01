@@ -34,6 +34,8 @@ export default function VendorPublicPage() {
   const { data: checkIns = [] } = useQuery({
     queryKey: ["publicVendorCheckIns", account?.id],
     queryFn: () => base44.entities.VendorPinCheckIn.filter({ vendor_account_id: account.id }, "-created_date"),
+    refetchInterval: 15000,
+    refetchOnWindowFocus: "always",
     enabled: !!account?.id,
     initialData: [],
   });

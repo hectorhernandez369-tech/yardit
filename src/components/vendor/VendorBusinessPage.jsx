@@ -66,7 +66,7 @@ export default function VendorBusinessPage({ account, pins, checkIns, updates, o
       </div>
 
       <div className="space-y-2 sm:space-y-5 min-w-0">
-        <VendorActivePinPreview pins={pins} checkIns={checkIns} />
+        <VendorActivePinPreview account={account} pins={pins} checkIns={checkIns} />
         <VendorPhotoGallery account={account} onRefresh={onRefresh} />
         <VendorUpdatesPanel account={account} updates={updates} onRefresh={onRefresh} />
         <VendorDetailsForm account={account} onRefresh={onRefresh} />
