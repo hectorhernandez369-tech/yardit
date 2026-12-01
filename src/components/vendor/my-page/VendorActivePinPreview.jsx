@@ -2,14 +2,15 @@ import React from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { format } from "date-fns";
 import { Edit, MapPin, Pause, Square } from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { isLiveVendorCheckIn } from "@/lib/vendorTiers";
 import { toast } from "sonner";
+import VendorPinShareButton from "@/components/map/VendorPinShareButton";
+import { formatVendorStopHours } from "@/lib/vendorStopShare";
+import useCurrentVendorStops from "@/hooks/useCurrentVendorStops";
 
-export default function VendorActivePinPreview({ pins, checkIns }) {
-  const liveItems = (checkIns || []).filter(isLiveVendorCheckIn);
+export default function VendorActivePinPreview({ account, pins, checkIns }) {
+  const liveItems = useCurrentVendorStops({ account, pins, checkIns });
   const pinName = (id) => pins.find((pin) => pin.id === id)?.pin_name || "Vendor Pin";
   const pinAccountId = (id) => pins.find((pin) => pin.id === id)?.vendor_account_id || "";
 
@@ -39,10 +40,11 @@ export default function VendorActivePinPreview({ pins, checkIns }) {
             <div className="space-y-1 min-w-0">
               <p className="font-semibold text-[#2C4F4E] flex items-center gap-2 break-words"><MapPin className="h-4 w-4 shrink-0 text-[#5DADA5]" />{pinName(item.vendor_pin_id)}</p>
               <p className="text-sm text-slate-600 break-words">{item.checkin_display_address || `${item.checkin_latitude}, ${item.checkin_longitude}`}</p>
-              <p className="text-xs text-slate-500">Ends {format(new Date(item.checkin_end_time), "MMM d, h:mm a")}</p>
+              <p className="text-xs text-slate-500">{formatVendorStopHours(item)}</p>
             </div>
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <Badge className="bg-green-600">Live</Badge>
+              <VendorPinShareButton pin={pins.find((pin) => pin.id === item.vendor_pin_id)} account={account} checkIn={item} />
               <Button size="sm" variant="outline" onClick={() => updateCheckInStatus(item, "paused")} className="gap-1">
                 <Pause className="h-3.5 w-3.5" /> Pause
               </Button>

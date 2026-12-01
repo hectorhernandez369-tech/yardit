@@ -10,8 +10,11 @@ import { base44 } from "@/api/base44Client";
 import BusinessHero from "@/components/vendor/BusinessHero";
 import VendorNotifyButton from "@/components/vendor/VendorNotifyButton";
 import { format } from "date-fns";
-import { getVendorTierConfig, isLiveVendorCheckIn } from "@/lib/vendorTiers";
+import { getVendorTierConfig } from "@/lib/vendorTiers";
 import { getPublicContactInfo } from "@/lib/publicContactPrivacy";
+import VendorPinShareButton from "@/components/map/VendorPinShareButton";
+import { formatVendorStopHours } from "@/lib/vendorStopShare";
+import useCurrentVendorStops from "@/hooks/useCurrentVendorStops";
 
 const socialLinks = [
   ["website", Globe, "Website"],
@@ -46,7 +49,7 @@ export default function VendorPublicPreview({ account, pins, checkIns, updates, 
   const [messageSent, setMessageSent] = useState(false);
   const [showMessageForm, setShowMessageForm] = useState(false);
   const tier = getVendorTierConfig(account.vendor_tier);
-  const liveItems = (checkIns || []).filter(isLiveVendorCheckIn);
+  const liveItems = useCurrentVendorStops({ account, pins, checkIns });
   const activeCheckIn = liveItems[0];
   const pinFor = (id) => pins.find((pin) => pin.id === id);
   const publicLikeId = getPublicLikeId();
@@ -149,7 +152,9 @@ export default function VendorPublicPreview({ account, pins, checkIns, updates, 
                           <p className="font-semibold text-[#2C4F4E]">{pin?.pin_name || "Vendor Pin"}</p>
                           <p className="text-sm text-slate-600 break-words">{item.checkin_display_address}</p>
                           {pin?.description && <p className="mt-1 text-xs text-slate-500 line-clamp-2">{pin.description}</p>}
-                          <p className="mt-2 text-xs text-slate-500">Live until {format(new Date(item.checkin_end_time), "h:mm a")}</p>
+                          <p className="mt-2 text-xs font-semibold text-primary">Here now</p>
+                          <p className="mt-1 text-xs text-slate-500">{formatVendorStopHours(item)}</p>
+                          <div className="mt-3"><VendorPinShareButton pin={pin} account={account} checkIn={item} /></div>
                         </div>
                       </div>
                       <div className="h-36 overflow-hidden rounded-2xl border border-[#5DADA5]/30 bg-slate-100">
