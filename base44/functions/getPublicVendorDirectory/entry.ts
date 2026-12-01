@@ -180,6 +180,7 @@ export default async function(req) {
     const entities = createClientFromRequest(req).asServiceRole.entities;
     const search = body.query?.trim();
     const timestamp = Date.now();
+    // Refresh the account status before deciding whether to open the live stop.
     if (body.accountId) {
       const accounts = await entities.VendorAccount.filter(directoryQuery(true, { id: body.accountId }), 'id', 1, 0, mapProfileFields);
       const [account] = await summarize(entities, accounts, timestamp, true);
