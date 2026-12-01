@@ -1712,7 +1712,7 @@ export default function HomePage({ mapboxPreview = false }) {
           </div>
         )}
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-3 py-1.5 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
-          <div className="col-span-2 row-start-1 mx-auto w-full max-w-md min-w-0 sm:col-span-1 sm:col-start-2">
+          <div className="col-span-2 row-start-1 mx-auto flex items-center gap-2 w-full max-w-md min-w-0 sm:col-span-1 sm:col-start-2">
             <MapSearchField inputRef={mapSearchRef} value={searchQuery} onChange={setSearchQuery}
               mode={vendorSearchMode} open={showSearchSuggestions} setOpen={setShowSearchSuggestions}
               options={searchOptions} onSubmit={handleSearchSubmit} status={searchStatus}
@@ -1724,6 +1724,13 @@ export default function HomePage({ mapboxPreview = false }) {
                 setSearchQuery(""); setSelectedListingId(null); setActiveFocusListing(null);
                 setShowSearchSuggestions(vendorOnly);
               }} />
+            {view === "map" && (
+              <Button variant="outline" size="icon" aria-label="Search filters" aria-haspopup="dialog"
+                onClick={() => setShowFilterModal(true)}
+                className="h-9 w-9 shrink-0 rounded-full border-slate-200 bg-white text-slate-600 shadow-sm hover:bg-slate-50">
+                <SlidersHorizontal className="h-4 w-4" />
+              </Button>
+            )}
           </div>
           <Tabs value={view} onValueChange={(nextView) => setView(nextView === "list" ? "list" : "map")} className="col-start-1 row-start-2 flex w-auto shrink-0 sm:row-start-1">
             <TabsList className="grid grid-cols-2 h-9 w-32 bg-slate-100 p-1 rounded-md">
@@ -1754,16 +1761,7 @@ export default function HomePage({ mapboxPreview = false }) {
                   <span className="hidden sm:inline mr-1">Show</span>
                   <span>Listings</span>
                 </Button>
-                <Button
-                variant="outline"
-                size="icon"
-                aria-label="Search filters"
-                aria-haspopup="dialog"
-                onClick={() => setShowFilterModal(true)}
-                className="h-9 w-9 shrink-0 border-slate-200 text-slate-500 bg-white hover:bg-slate-50 rounded-full shadow-sm">
-                
-                  <SlidersHorizontal className="w-4 h-4" />
-                </Button>
+
               </>
             }
           </div>
