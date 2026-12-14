@@ -1,0 +1,25 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+  android:orientation="vertical" android:background="@drawable/panel" android:paddingHorizontal="12dp" android:paddingVertical="10dp">
+  <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+    <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/yardit_mark" android:importantForAccessibility="no"/>
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Yardit" android:layout_marginStart="5dp"
+      android:textSize="19sp" android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1"/>
+    <TextView android:id="@+id/badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingHorizontal="9dp" android:paddingVertical="4dp"
+      android:background="@drawable/tag" android:text="VENDOR" android:letterSpacing="0.08" android:textSize="10sp" android:textStyle="bold" android:textColor="#D0F6EA"/>
+  </LinearLayout>
+  <TextView android:id="@+id/summary" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
+    android:paddingStart="3dp" android:text="Start now  ·  2 hours" android:textColor="#F6FFFC" android:textSize="16sp" android:fontFamily="sans-serif-medium" android:maxLines="1"
+    android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="17sp" android:autoSizeStepGranularity="1sp" />
+  <LinearLayout android:id="@+id/choices" android:layout_width="match_parent" android:layout_height="41dp" android:orientation="horizontal">
+    <TextView android:id="@+id/h1" style="@style/Pick" android:text="1h" />
+    <TextView android:id="@+id/h2" style="@style/Pick" android:text="2h" android:background="@drawable/picked" android:textColor="#123F3C"/>
+    <TextView android:id="@+id/h3" style="@style/Pick" android:text="3h"/>
+    <TextView android:id="@+id/h4" style="@style/Pick" android:text="4h"/>
+    <TextView android:id="@+id/until" style="@style/Pick" android:text="Until…" android:layout_weight="1.55" android:contentDescription="Choose closing time"/>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="47dp" android:layout_marginTop="7dp" android:orientation="horizontal">
+    <TextView android:id="@+id/primary" style="@style/Pick" android:layout_weight="1.55" android:background="@drawable/amber" android:text="Check in" android:textColor="#123F3C" android:textStyle="bold" android:autoSizeMaxTextSize="17sp"/>
+    <TextView android:id="@+id/secondary" style="@style/Pick" android:text="My stop" android:autoSizeMaxTextSize="15sp"/>
+  </LinearLayout>
+</LinearLayout>

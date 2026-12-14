@@ -8,6 +8,7 @@ import { clearAdminSession } from "../components/admin/AdminLoginModal";
 import { useAuth } from "@/lib/AuthContext";
 import DeleteAccountDialog from "@/components/settings/DeleteAccountDialog";
 import { getUserVendorAccounts } from "@/lib/getUserVendorAccounts";
+import { widgetAdmin } from "@/lib/widgetClient";
 import { Lightbulb } from "lucide-react";
 
 export default function SettingsPage() {
@@ -98,6 +99,10 @@ export default function SettingsPage() {
             >
               Install Yardit
             </Button>
+            {widgetAdmin(user) && <Button variant="outline" onClick={() => navigate("/VendorWidget")}
+              className="mt-2 w-full justify-start text-left font-normal text-slate-700 border-slate-300 hover:bg-slate-50">
+              Vendor widget · Android test
+            </Button>}
           </CardContent>
         </Card>
 

@@ -1,0 +1,14 @@
+{
+  "name": "VendorWidgetTestStop",
+  "type": "object",
+  "properties": {
+    "tester": { "type": "string" },
+    "status": { "type": "string", "enum": ["live", "paused"] },
+    "lat": { "type": "number" },
+    "lng": { "type": "number" },
+    "start": { "type": "number" },
+    "end": { "type": "number" }
+  },
+  "required": ["tester", "status", "lat", "lng", "start", "end"],
+  "rls": { "create": false, "read": false, "update": false, "delete": false }
+}
