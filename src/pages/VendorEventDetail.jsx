@@ -40,7 +40,7 @@ export default function VendorEventDetail() {
   const [authChecked, setAuthChecked] = useState(false);
 
   const { data: vendorGateSettings = [] } = useQuery({
-    queryKey: ["vendorLaunchGateSettings"],
+    queryKey: ["vendorLaunchGateSettings", currentUser?.id],
     queryFn: async () => {
       const response = await base44.functions.invoke("getPublicAppSettings", {});
       return response?.data?.settings || [];

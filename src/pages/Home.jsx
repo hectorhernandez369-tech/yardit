@@ -879,25 +879,11 @@ export default function HomePage({ mapboxPreview = false }) {
     enabled: !isPublicHomeMode
   });
 
-  const { data: privateVendorAccounts = [] } = useQuery({
-    queryKey: ["vendorAccounts"],
-    queryFn: () => base44.entities.VendorAccount.list(),
-    initialData: [],
-    enabled: !isPublicHomeMode
-  });
-
-  const { data: privateVendorPins = [] } = useQuery({
-    queryKey: ["vendorPins"],
-    queryFn: () => base44.entities.VendorPin.list(),
-    initialData: [],
-    enabled: !isPublicHomeMode
-  });
-
-  const { data: privateVendorCheckIns = [] } = useQuery({
-    queryKey: ["vendorCheckIns"],
-    queryFn: () => base44.entities.VendorPinCheckIn.list("-created_date"),
-    initialData: [],
-    enabled: !isPublicHomeMode
+  const { data: vendorMapData = {} } = useQuery({
+    queryKey: ["vendorMapData"],
+    queryFn: async () => (await base44.functions.invoke("getPublicMapData", { vendorsOnly: true })).data,
+    refetchInterval: 30000,
+    refetchOnWindowFocus: "always",
   });
 
   const { data: privateVendorEvents = [], isFetching: fetchingEvents } = useQuery({
@@ -940,9 +926,9 @@ export default function HomePage({ mapboxPreview = false }) {
   const leagueGames = isPublicHomeMode ? publicMapData.leagueGames || [] : privateLeagueGames;
 
   const allJoinRequests = isPublicHomeMode ? publicMapData.joinRequests || [] : privateJoinRequests;
-  const vendorAccounts = isPublicHomeMode ? publicMapData.vendorAccounts || [] : privateVendorAccounts;
-  const vendorPins = isPublicHomeMode ? publicMapData.vendorPins || [] : privateVendorPins;
-  const vendorCheckIns = isPublicHomeMode ? publicMapData.vendorCheckIns || [] : privateVendorCheckIns;
+  const vendorAccounts = vendorMapData.vendorAccounts || publicMapData.vendorAccounts || EMPTY_RESULTS;
+  const vendorPins = vendorMapData.vendorPins || publicMapData.vendorPins || EMPTY_RESULTS;
+  const vendorCheckIns = vendorMapData.vendorCheckIns || publicMapData.vendorCheckIns || EMPTY_RESULTS;
   const vendorEvents = isPublicHomeMode ? publicMapData.vendorEvents || EMPTY_RESULTS : privateVendorEvents;
   const promoDiscoveryCodes = isPublicHomeMode ? publicMapData.promoDiscoveryCodes || [] : privatePromoDiscoveryCodes;
   const { data: specialtyMarqueeApprovals = [] } = useQuery({
@@ -1132,6 +1118,7 @@ export default function HomePage({ mapboxPreview = false }) {
   });
 
   const handleListViewRefresh = useCallback(async () => {
+    queryClient.invalidateQueries({ queryKey: ["vendorMapData"] });
     await Promise.all(isPublicHomeMode ? [
       queryClient.refetchQueries({ queryKey: ["publicMapData"] }),
     ] : [

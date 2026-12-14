@@ -1,3 +1,4 @@
+import { isFreeVendor } from "../../../../base44/shared/vendorAccess.ts";
 import React, { useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -28,6 +29,9 @@ const fields = [
 ];
 
 export default function VendorDetailsForm({ account, onRefresh }) {
+  const free = isFreeVendor(account);
+  const visibleFields = fields.filter(([key]) => key !== "organization_type" &&
+    (!free || !["business_street_address", "business_zip_code", "legal_business_name"].includes(key)));
   const [form, setForm] = useState({ ...account });
   const [saving, setSaving] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -47,20 +51,26 @@ export default function VendorDetailsForm({ account, onRefresh }) {
     const file = event.target.files?.[0];
     if (!file) return;
     setUploadingLogo(true);
-    const { file_url } = await base44.integrations.Core.UploadFile({ file });
-    updateField("business_logo", file_url);
-    setUploadingLogo(false);
-    toast.success("Logo uploaded. Click Save Profile to publish it.");
-    event.target.value = "";
+    try {
+      const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      updateField("business_logo", file_url);
+      toast.success("Logo uploaded. Save your profile to apply it.");
+    } catch {
+      toast.error("Could not upload your logo. Try again.");
+    } finally {
+      setUploadingLogo(false);
+      event.target.value = "";
+    }
   };
 
   const saveProfile = async () => {
+    if (!form.business_name?.trim() || !form.business_category?.trim()) return toast.error("Enter a business name and category.");
     const businessAddress = [form.business_street_address, form.business_city, form.business_state, form.business_zip_code].filter(Boolean).join(", ");
     const resolved = {
       business_name: form.business_name,
       vendor_display_name: form.vendor_display_name || form.business_name,
       legal_business_name: form.legal_business_name || form.business_name,
-      organization_type: form.organization_type || "vendor",
+      vendor_profile_public: form.vendor_profile_public,
       business_logo: form.business_logo,
       business_category: form.business_category,
       description: form.description,
@@ -77,7 +87,7 @@ export default function VendorDetailsForm({ account, onRefresh }) {
       business_state: form.business_state,
       business_zip_code: form.business_zip_code,
       business_address: businessAddress,
-      location: businessAddress || form.location,
+      location: [form.business_city, form.business_state].filter(Boolean).join(", "),
     };
 
     // Only send fields that actually changed vs. the current account snapshot.
@@ -102,7 +112,7 @@ export default function VendorDetailsForm({ account, onRefresh }) {
       await onRefresh();
     } catch (error) {
       toast.error("Could not save changes");
-      throw error;
+      return;
     } finally {
       setSaving(false);
     }
@@ -148,7 +158,7 @@ export default function VendorDetailsForm({ account, onRefresh }) {
             </div>
           </div>
           <div className="grid min-w-0 gap-3 sm:grid-cols-2 sm:gap-4">
-            {fields.map(([key, label]) => (
+            {visibleFields.map(([key, label]) => (
               <div key={key} className="space-y-1.5">
                 <Label>{label}</Label>
                 <Input value={form[key] || ""} onChange={(e) => updateField(key, e.target.value)} className="min-w-0" />
@@ -176,8 +186,15 @@ export default function VendorDetailsForm({ account, onRefresh }) {
             <Label>Short Bio / Description</Label>
             <Textarea value={form.description || ""} onChange={(e) => updateField("description", e.target.value)} className="min-h-28" />
           </div>
+          {free && (
+            <label className="flex gap-3 rounded-xl bg-teal-50 p-4 text-sm text-teal-950">
+              <input type="checkbox" checked={form.vendor_profile_public !== false}
+                onChange={event => updateField("vendor_profile_public", event.target.checked)} />
+              <span><strong>Publish my vendor profile</strong><br />Customers can find your business, city, photos and posts. Your live pin shares the exact stop during a check-in.</span>
+            </label>
+          )}
           <Button onClick={saveProfile} disabled={saving} className="w-full sm:w-auto bg-[#F4A849] hover:bg-[#E39635] text-[#2C4F4E]">
-            {saving ? "Saving..." : "Save Profile"}
+            {saving ? "Saving..." : account.vendor_profile_public === false && form.vendor_profile_public ? "Save and Publish" : "Save Profile"}
           </Button>
         </CardContent>
       )}

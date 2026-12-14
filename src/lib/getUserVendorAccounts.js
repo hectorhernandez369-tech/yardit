@@ -62,17 +62,11 @@ export async function getUserVendorAccounts(user, options = {}) {
   }
 
   if (authorizedAccountIds.length > 0) {
-    const extra = await Promise.all(
-      authorizedAccountIds
-        .filter((id) => !seen.has(id))
-        .map((id) => base44.entities.VendorAccount.filter({ id }).catch(() => []))
-    );
-    for (const results of extra) {
-      for (const acct of results) {
-        if (acct?.id && !seen.has(acct.id)) {
-          seen.add(acct.id);
-          all.push(acct);
-        }
+    const { data } = await base44.functions.invoke("manageVendorPins", { action: "assigned" });
+    for (const acct of data?.accounts || []) {
+      if (acct?.id && !seen.has(acct.id)) {
+        seen.add(acct.id);
+        all.push(acct);
       }
     }
   }

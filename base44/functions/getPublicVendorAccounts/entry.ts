@@ -1,3 +1,5 @@
+import { isPublicVendor, publicLocation, isVendorOwner } from '../../shared/vendorAccess.ts';
+import { isCurrentPublicCheckIn, liveCheckInWindow } from '../../shared/vendorCheckInAlerts.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
 
 function resolvePublicContactVisibility(accountVisibility = 'hide', eventVisibility = 'inherit') {
@@ -18,7 +20,7 @@ function sanitizeAccount(account, event = null) {
     business_category: account.business_category || '',
     vendor_slug: account.vendor_slug || '',
     description: account.description || '',
-    location: account.location || account.business_address || '',
+    location: publicLocation(account),
     hero_background_color: account.hero_background_color || '#FFFFFF',
     featured_photo_url: account.featured_photo_url || '',
     photo_urls: account.photo_urls || [],
@@ -28,7 +30,6 @@ function sanitizeAccount(account, event = null) {
     vendor_tier: account.vendor_tier || 'free',
     is_active: account.is_active !== false,
     is_verified_vendor: !!account.is_verified_vendor,
-    owner_user_id: account.owner_user_id || '',
     public_contact_visibility: account.public_contact_visibility || 'hide',
     public_contact_visible: contactVisible,
     phone: contactVisible ? account.business_phone || account.phone || '' : '',
@@ -62,11 +63,37 @@ Deno.serve(async (req) => {
     }
 
     const sanitized = accounts
-      .filter((account) => account?.is_active !== false)
+      .filter(isPublicVendor)
       .map((account) => sanitizeAccount(account, event && account.id === event.organizer_business_id ? event : null));
 
-    return Response.json({ account: sanitized[0] || null, accounts: sanitized });
+    const account = sanitized[0] || null;
+    if (body.includeStops !== true || !account) return Response.json({ account, accounts: sanitized });
+
+    const entities = base44.asServiceRole.entities;
+    const now = Date.now();
+    const [rawPins, stops, user] = await Promise.all([
+      entities.VendorPin.filter({ vendor_account_id: account.id, is_active: { $ne: false } }),
+      entities.VendorPinCheckIn.filter({ vendor_account_id: account.id, ...liveCheckInWindow(now) }, '-created_date'),
+      base44.auth.me().catch(() => null),
+    ]);
+    const seen = new Set();
+    const checkIns = [];
+    for (const stop of stops) {
+      if (!isCurrentPublicCheckIn(stop, now) || seen.has(stop.vendor_pin_id)) continue;
+      if (!rawPins.some(pin => pin.id === stop.vendor_pin_id)) continue;
+      seen.add(stop.vendor_pin_id);
+      const { id, vendor_pin_id, vendor_account_id, checkin_start_time, checkin_end_time, status,
+        checkin_display_address, checkin_latitude, checkin_longitude, pin_animation } = stop;
+      checkIns.push({ id, vendor_pin_id, vendor_account_id, checkin_start_time, checkin_end_time, status,
+        checkin_display_address, checkin_latitude, checkin_longitude, pin_animation });
+    }
+    const pins = rawPins.filter(pin => seen.has(pin.id)).map(
+      ({ id, vendor_account_id, pin_name, pin_logo_url, pin_icon_url, pin_icon_style, description }) =>
+        ({ id, vendor_account_id, pin_name, pin_logo_url, pin_icon_url, pin_icon_style, description })
+    );
+    account.is_owner = isVendorOwner(accounts.find(row => row.id === account.id), user);
+    return Response.json({ account, pins, checkIns }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    return Response.json({ error: 'Could not load this business.' }, { status: 500 });
   }
 });

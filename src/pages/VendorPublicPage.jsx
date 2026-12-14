@@ -12,33 +12,17 @@ export default function VendorPublicPage() {
   const { vendorSlug } = useParams();
   const accountId = new URLSearchParams(window.location.search).get("accountId");
 
-  const { data: account, isLoading: loadingAccount } = useQuery({
+  const { data, isLoading: loadingAccount, isError } = useQuery({
     queryKey: ["publicVendorAccount", accountId, vendorSlug],
     queryFn: async () => {
-      const response = await base44.functions.invoke("getPublicVendorAccounts", {
-        vendorSlug,
-        accountId,
-      });
-      return response?.data?.account || null;
+      const response = await base44.functions.invoke("getPublicVendorAccounts", { vendorSlug, accountId, includeStops: true });
+      return response.data;
     },
-    enabled: !!accountId || !!vendorSlug,
-  });
-
-  const { data: pins = [] } = useQuery({
-    queryKey: ["publicVendorPins", account?.id],
-    queryFn: () => base44.entities.VendorPin.filter({ vendor_account_id: account.id }),
-    enabled: !!account?.id,
-    initialData: [],
-  });
-
-  const { data: checkIns = [] } = useQuery({
-    queryKey: ["publicVendorCheckIns", account?.id],
-    queryFn: () => base44.entities.VendorPinCheckIn.filter({ vendor_account_id: account.id }, "-created_date"),
     refetchInterval: 15000,
     refetchOnWindowFocus: "always",
-    enabled: !!account?.id,
-    initialData: [],
+    enabled: !!accountId || !!vendorSlug,
   });
+  const { account, pins = [], checkIns = [] } = data || {};
 
   const { data: updates = [], refetch: refetchUpdates } = useQuery({
     queryKey: ["publicVendorUpdates", account?.id],
@@ -51,11 +35,11 @@ export default function VendorPublicPage() {
     return <div className="min-h-[60vh] flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-[#5DADA5]" /></div>;
   }
 
-  if (!account) {
+  if (!account || isError) {
     return (
       <div className="mx-auto max-w-xl p-6 text-center">
         <Store className="mx-auto mb-3 h-10 w-10 text-slate-400" />
-        <h1 className="text-xl font-bold text-[#2C4F4E]">Vendor page not found</h1>
+        <h1 className="text-xl font-bold text-[#2C4F4E]">{isError ? "Could not load this profile. Try again." : "Vendor page not found"}</h1>
         <Link to="/" className="mt-3 inline-block font-semibold text-[#2C4F4E] underline">Back to map</Link>
       </div>
     );

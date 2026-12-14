@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import React, { useState } from "react";
 import { MapContainer, Marker, TileLayer } from "react-leaflet";
 import L from "leaflet";
@@ -72,28 +73,16 @@ export default function VendorPublicPreview({ account, pins, checkIns, updates, 
     event.preventDefault();
     if (!messageForm.message.trim()) return;
 
-    const ownerIdentifier = account.owner_user_id;
     setSendingMessage(true);
-    await base44.entities.Notification.create({
-      userId: ownerIdentifier,
-      user_id: ownerIdentifier,
-      user_email: ownerIdentifier?.includes("@") ? ownerIdentifier : undefined,
-      title: "New business message",
-      message: `${messageForm.name || "A customer"}: ${messageForm.message}${messageForm.contact ? ` Contact: ${messageForm.contact}` : ""}`,
-      type: "vendor_message",
-      related_entity_type: "vendor_account",
-      related_entity_id: account.id,
-      metadata: {
-        vendor_account_id: account.id,
-        sender_name: messageForm.name,
-        sender_contact: messageForm.contact,
-      },
-      read: false,
-      is_read: false,
-    });
-    setMessageForm({ name: "", contact: "", message: "" });
-    setMessageSent(true);
-    setSendingMessage(false);
+    try {
+      await base44.functions.invoke("messageVendor", { accountId: account.id, ...messageForm });
+      setMessageForm({ name: "", contact: "", message: "" });
+      setMessageSent(true);
+    } catch {
+      toast.error("Could not send your message. Please try again.");
+    } finally {
+      setSendingMessage(false);
+    }
   };
 
   const heroProfile = {
@@ -237,7 +226,7 @@ export default function VendorPublicPreview({ account, pins, checkIns, updates, 
               />
             </div>
             <Textarea
-              value={messageForm.message}
+              maxLength={1500} value={messageForm.message}
               onChange={(event) => setMessageForm({ ...messageForm, message: event.target.value })}
               placeholder="Write your message..."
               className="min-h-24 bg-white text-black"

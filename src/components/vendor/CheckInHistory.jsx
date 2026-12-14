@@ -1,21 +1,11 @@
+import { useVendorPins } from "@/lib/vendorPins";
 import React from "react";
-import { useQuery } from "@tanstack/react-query";
-import { base44 } from "@/api/base44Client";
 import { MapPin, Clock, User, Calendar } from "lucide-react";
 import { format } from "date-fns";
 
 export default function CheckInHistory({ vendorAccount }) {
-  const { data: checkIns = [] } = useQuery({
-    queryKey: ["vendorCheckInHistory", vendorAccount?.id],
-    queryFn: () => base44.entities.VendorPinCheckIn.filter({ vendor_account_id: vendorAccount.id }, "-created_date"),
-    enabled: !!vendorAccount?.id,
-  });
-
-  const { data: pins = [] } = useQuery({
-    queryKey: ["vendorPinsForHistory", vendorAccount?.id],
-    queryFn: () => base44.entities.VendorPin.filter({ vendor_account_id: vendorAccount.id }),
-    enabled: !!vendorAccount?.id,
-  });
+  const { data: pinData } = useVendorPins(vendorAccount?.id, undefined);
+  const { pins = [], checkIns = [] } = pinData || {};
 
   const pinById = Object.fromEntries(pins.map((p) => [p.id, p]));
 

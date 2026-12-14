@@ -79,6 +79,7 @@ export default function AdminCreateVendorModal({ open, onClose, adminUser, onCre
       current_vendor_pins: 0,
       is_active: true,
       vendor_origin: "admin_auto_created",
+      ...(form.organization_type === "vendor" && form.vendor_tier === "free" ? { vendor_profile_public: false, setup_tier_confirmed: true } : {}),
     });
 
     await Promise.all([

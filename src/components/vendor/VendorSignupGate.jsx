@@ -18,7 +18,7 @@ export default function VendorSignupGate({ children }) {
   const [notAuthenticated, setNotAuthenticated] = useState(false);
 
   const { data: settings = [], isLoading: loadingSettings } = useQuery({
-    queryKey: ["vendorLaunchGateSettings"],
+    queryKey: ["vendorLaunchGateSettings", user?.id],
     queryFn: async () => {
       const response = await base44.functions.invoke("getPublicAppSettings", {});
       return response?.data?.settings || [];
@@ -81,10 +81,10 @@ export default function VendorSignupGate({ children }) {
 
   // Signed-out visitor while public signup is closed: show Coming Soon.
   if (notAuthenticated && !publicEnabled) {
-    return <VendorLaunchGate />;
+    return <VendorLaunchGate signedOut={notAuthenticated} />;
   }
 
   const allowed = canAccessVendorSignup({ user, settings, vendorAccounts, claimableAccounts });
-  if (!allowed) return <VendorLaunchGate />;
+  if (!allowed) return <VendorLaunchGate signedOut={notAuthenticated} />;
   return <>{children}</>;
 }

@@ -321,7 +321,7 @@ export default function SystemSettings() {
             </div>
             <div className="space-y-2 pt-2 border-t border-slate-200">
               <p className="text-sm font-semibold text-slate-800">Beta Allowlist</p>
-              <p className="text-xs text-slate-500">One email or user ID per line, or a JSON array. Emails are matched case-insensitively.</p>
+              <p className="text-xs text-slate-500">Enter one email or user ID per line. After saving, ask testers to sign in with that account and open /VendorSignup?organizer=vendor_event. Access is free.</p>
               <textarea
                 className="w-full min-h-[120px] rounded-lg border border-slate-200 p-2 text-sm font-mono"
                 value={allowlistDraft}

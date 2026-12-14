@@ -13,7 +13,7 @@ export default function VendorAccessDenied() {
   const navigate = useNavigate();
   const { data: user } = useQuery({ queryKey: ["vendorAccessDeniedUser"], queryFn: () => base44.auth.me(), retry: false });
   const { data: settings = [], isLoading } = useQuery({
-    queryKey: ["vendorLaunchGateSettings"],
+    queryKey: ["vendorLaunchGateSettings", user?.id],
     queryFn: async () => {
       const response = await base44.functions.invoke("getPublicAppSettings", {});
       return response?.data?.settings || [];

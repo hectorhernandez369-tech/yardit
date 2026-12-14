@@ -30,6 +30,8 @@ export default function VendorSignup() {
   const navigate = useNavigate();
   const urlParams = new URLSearchParams(window.location.search);
   const organizerType = urlParams.get("organizer") || localStorage.getItem("yardit_organizer_account_type") || "vendor_event";
+  const isVendor = !["league", "league_team", "team"].includes(organizerType);
+  const steps = isVendor ? ["Account", "Business", "Setup"] : ["Account", "Residential", "Business", "Setup"];
   const addingAnother = urlParams.get("mode") === "add";
   const dashboardPath = organizerType === "league_team" ? "/LeagueTeamDashboard" : "/VendorDashboard";
   const organizerLabel = organizerType === "league_team" ? "League/Team Organizer" : "Vendor";
@@ -125,8 +127,8 @@ export default function VendorSignup() {
   };
 
   const createVendorAccount = async () => {
-    if (!businessForm.business_name.trim() || !businessForm.business_category.trim() || !EIN_PATTERN.test(businessForm.business_tax_id.trim())) {
-      toast.error("Business name, category, and EIN/Tax ID in 12-3456789 format are required.");
+    if (!businessForm.business_name.trim() || !businessForm.business_category.trim() || (!isVendor && !EIN_PATTERN.test(businessForm.business_tax_id.trim()))) {
+      toast.error(isVendor ? "Enter a business name and category." : "Business name, category, and EIN/Tax ID in 12-3456789 format are required.");
       return;
     }
 
@@ -143,10 +145,15 @@ export default function VendorSignup() {
         setSaving(false);
         return;
       }
-      if (getPreferredExperience() !== EVENTS_EXPERIENCE && window.confirm("Make Yardit Events your default experience for organizer tools?")) {
+      if (!isVendor && getPreferredExperience() !== EVENTS_EXPERIENCE && window.confirm("Make Yardit Events your default experience for organizer tools?")) {
         setPreferredExperience(EVENTS_EXPERIENCE);
       } else if (getPreferredExperience() === EVENTS_EXPERIENCE) {
         setPreferredExperience(EVENTS_EXPERIENCE);
+      }
+      if (isVendor) {
+        toast.success("Your free vendor account is ready.");
+        navigate("/VendorDashboard?account=" + account.id + "&tab=profile", { replace: true });
+        return;
       }
       setCreatedAccount(account);
       setSaving(false);
@@ -177,9 +184,9 @@ export default function VendorSignup() {
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
-            <div className="grid grid-cols-4 gap-2 text-xs font-semibold text-slate-500">
-              {["Account", "Residential", "Business", "Setup"].map((label, index) => (
-                <div key={label} className={`rounded-full px-2 py-2 text-center ${step >= index + 1 ? "bg-[#5DADA5] text-white" : "bg-slate-100"}`}>{label}</div>
+            <div className="grid grid-flow-col auto-cols-fr gap-2 text-xs font-semibold text-slate-500">
+              {steps.map((label, index) => (
+                <div key={label} className={`rounded-full px-2 py-2 text-center ${(isVendor && step > 1 ? step - 1 : step) >= index + 1 ? "bg-[#5DADA5] text-white" : "bg-slate-100"}`}>{label}</div>
               ))}
             </div>
 
@@ -207,7 +214,7 @@ export default function VendorSignup() {
                 ))}
                 <div className="border-t border-slate-100 pt-3">
                   <p className="text-xs text-slate-500 mb-2">Want to create a different account instead?</p>
-                  <Button variant="outline" onClick={() => setStep(2)} className="w-full rounded-xl text-slate-600">Create a New Organizer Account</Button>
+                  <Button variant="outline" onClick={() => setStep(isVendor ? 3 : 2)} className="w-full rounded-xl text-slate-600">Create a New Organizer Account</Button>
                 </div>
               </div>
             )}
@@ -219,11 +226,11 @@ export default function VendorSignup() {
                   <p className="mt-1 text-sm text-slate-600">You do not need another Yardit login. This new organizer account will be added to this one.</p>
                   <p className="mt-3 text-sm text-slate-700"><strong>Email:</strong> {user.email}</p>
                 </div>
-                <Button onClick={() => setStep(2)} className="w-full rounded-xl bg-[#5DADA5] hover:bg-[#4A9B93]">Continue</Button>
+                <Button onClick={() => setStep(isVendor ? 3 : 2)} className="w-full rounded-xl bg-[#5DADA5] hover:bg-[#4A9B93]">Continue</Button>
               </div>
             )}
 
-            {step === 2 && (
+            {!isVendor && step === 2 && (
               <div className="space-y-4">
                 <div className="rounded-2xl border border-[#F4A849]/40 bg-[#FFF7E8] p-4 text-sm text-[#2C4F4E]">
                   <div className="flex gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><p>Residential Address is used for residential Yard Sales and Neighborhood Sales. Please do not use your business address unless it is also your home address. This address may become locked for residential listing validation.</p></div>
@@ -241,14 +248,20 @@ export default function VendorSignup() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2 sm:col-span-2"><Label>Business / Organization Name *</Label><Input value={businessForm.business_name} onChange={(e) => setBusinessForm({ ...businessForm, business_name: e.target.value })} placeholder="Business, league, team, or organization name" /></div>
                   <div className="space-y-2"><Label>Category *</Label><Input value={businessForm.business_category} onChange={(e) => setBusinessForm({ ...businessForm, business_category: e.target.value })} placeholder="Food truck, league, team, event host..." /></div>
-                  <div className="space-y-2"><Label>EIN / 501(c)(3) / Tax ID *</Label><Input value={businessForm.business_tax_id} onChange={(e) => setBusinessForm({ ...businessForm, business_tax_id: e.target.value })} placeholder="12-3456789" /></div>
+                  {!isVendor && <div className="space-y-2"><Label>EIN / 501(c)(3) / Tax ID *</Label><Input value={businessForm.business_tax_id} onChange={(e) => setBusinessForm({ ...businessForm, business_tax_id: e.target.value })} placeholder="12-3456789" /></div>}
                   <div className="space-y-2 sm:col-span-2"><Label>Description</Label><Input value={businessForm.description} onChange={(e) => setBusinessForm({ ...businessForm, description: e.target.value })} placeholder="Tell people about this organization" /></div>
                   <div className="space-y-2 sm:col-span-2"><Label>Website</Label><Input value={businessForm.website} onChange={(e) => setBusinessForm({ ...businessForm, website: e.target.value })} placeholder="https://example.com" /></div>
                   <div className="space-y-2"><Label>Phone</Label><Input value={businessForm.phone} onChange={(e) => setBusinessForm({ ...businessForm, phone: e.target.value })} placeholder="Business phone" /></div>
                   <div className="space-y-2"><Label>Instagram</Label><Input value={businessForm.instagram_url} onChange={(e) => setBusinessForm({ ...businessForm, instagram_url: e.target.value })} placeholder="Instagram URL" /></div>
                 </div>
 
-                <div className="rounded-2xl border p-4">
+                {isVendor ? (
+                  <div className="space-y-3">
+                    <Label>Public city (optional)</Label>
+                    <Input value={businessForm.business_city} onChange={e => setBusinessForm({ ...businessForm, business_city: e.target.value })} placeholder="Lindsay" />
+                    <p className="text-sm text-slate-600">Your profile starts private. A live check-in shares your selected map location, address and hours with customers.</p>
+                  </div>
+                ) : <div className="rounded-2xl border p-4">
                   <Label className="mb-4 block font-bold text-[#2C4F4E]">Business / Organization Address</Label>
                   <p className="mb-4 text-xs text-slate-500">This is separate from your residential address and may be different.</p>
                   <div className="space-y-4">
@@ -261,7 +274,7 @@ export default function VendorSignup() {
                       }}
                     />
                   </div>
-                </div>
+                </div>}
 
                 <Button onClick={createVendorAccount} disabled={saving} className="w-full rounded-xl bg-[#F4A849] text-[#2C4F4E] hover:bg-[#E39635]">{saving ? "Creating..." : `Create Free ${organizerLabel} Account`}</Button>
               </div>

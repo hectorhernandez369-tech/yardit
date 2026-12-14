@@ -108,7 +108,9 @@ export default function FieldVendorSignupModal({ open, onClose, adminUser, onCre
         current_authorized_users: 1,
         current_vendor_pins: 0,
         is_active: true,
-        vendor_origin: "field_assisted_created",
+        vendor_origin: "admin_auto_created",
+        vendor_profile_public: false,
+        setup_tier_confirmed: true,
       });
 
       await Promise.all([

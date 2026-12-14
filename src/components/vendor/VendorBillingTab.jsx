@@ -1,3 +1,4 @@
+import { useVendorPins } from "@/lib/vendorPins";
 import { invokeCheckout, openCheckout } from "@/lib/websiteCheckout";
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -45,12 +46,9 @@ export default function VendorBillingTab({ account, onRefresh }) {
     enabled: !!account?.id,
     initialData: [],
   });
-  const { data: pins = [] } = useQuery({
-    queryKey: ["vendorBillingPins", account?.id],
-    queryFn: () => base44.entities.VendorPin.filter({ vendor_account_id: account.id }),
-    enabled: !!account?.id,
-    initialData: [],
-  });
+  const { data: pinData } = useVendorPins(account?.id, undefined);
+  const { pins = [] } = pinData || {};
+
   const { data: users = [] } = useQuery({
     queryKey: ["vendorBillingUsers", account?.id],
     // Include both active and accepted users for accurate usage counting

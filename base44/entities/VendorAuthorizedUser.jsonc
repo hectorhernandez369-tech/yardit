@@ -4,11 +4,59 @@
   "properties": {
     "vendor_account_id": {
       "type": "string",
-      "description": "Vendor account ID"
+      "description": "Vendor account ID",
+      "rls": {
+        "update": {
+          "$or": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "master"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "super_master"
+              }
+            },
+            {
+              "created_by_id": "{{user.id}}"
+            }
+          ]
+        }
+      }
     },
     "authorized_email": {
       "type": "string",
-      "description": "Authorized user email"
+      "description": "Authorized user email",
+      "rls": {
+        "update": {
+          "$or": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "master"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "super_master"
+              }
+            },
+            {
+              "created_by_id": "{{user.id}}"
+            }
+          ]
+        }
+      }
     },
     "first_name": {
       "type": "string",
@@ -27,7 +75,31 @@
       "items": {
         "type": "string"
       },
-      "description": "Assigned vendor pin IDs"
+      "description": "Assigned vendor pin IDs",
+      "rls": {
+        "update": {
+          "$or": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "master"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "super_master"
+              }
+            },
+            {
+              "created_by_id": "{{user.id}}"
+            }
+          ]
+        }
+      }
     },
     "status": {
       "type": "string",
@@ -44,7 +116,31 @@
     },
     "added_by_owner_user_id": {
       "type": "string",
-      "description": "Owner user ID who added this user"
+      "description": "Owner user ID who added this user",
+      "rls": {
+        "update": {
+          "$or": [
+            {
+              "user_condition": {
+                "role": "admin"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "master"
+              }
+            },
+            {
+              "user_condition": {
+                "role": "super_master"
+              }
+            },
+            {
+              "created_by_id": "{{user.id}}"
+            }
+          ]
+        }
+      }
     },
     "invited_at": {
       "type": "string",
@@ -75,5 +171,99 @@
     "vendor_account_id",
     "authorized_email",
     "status"
-  ]
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "master"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "super_master"
+          }
+        },
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.authorized_email": "{{user.email}}"
+        }
+      ]
+    },
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "master"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "super_master"
+          }
+        },
+        {
+          "data.added_by_owner_user_id": "{{user.id}}",
+          "data.status": "pending"
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "master"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "super_master"
+          }
+        },
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.authorized_email": "{{user.email}}"
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "master"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "super_master"
+          }
+        }
+      ]
+    }
+  }
 }

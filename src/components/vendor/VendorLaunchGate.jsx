@@ -1,9 +1,10 @@
+import { base44 } from "@/api/base44Client";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Store } from "lucide-react";
 
-export default function VendorLaunchGate() {
+export default function VendorLaunchGate({ signedOut = false }) {
   const navigate = useNavigate();
   return (
     <div className="min-h-[calc(100vh-140px)] bg-[#F3E6CF] flex items-center justify-center p-4">
@@ -14,13 +15,10 @@ export default function VendorLaunchGate() {
           </div>
           <h2 className="text-2xl font-bold text-[#2C4F4E]">Vendor Accounts Are Coming Soon</h2>
           <p className="text-sm text-slate-600">
-            Yardit is currently launching Residential Yard Sales, Neighborhood Sales, and Community Events.
-            Vendor Accounts and Vendor Events will open in a future release.
-          </p>
-          <p className="text-xs text-slate-500">
-            Already have an approved Vendor Account? Sign in with the Yardit account connected to it.
+            Vendor testing is by invitation. Sign in with the email address on your invitation to set up your free profile.
           </p>
           <div className="flex flex-col gap-2 pt-2">
+            {signedOut && <Button onClick={() => base44.auth.redirectToLogin(window.location.href)}>Sign in to test</Button>}
             <Button onClick={() => navigate("/")} className="w-full bg-[#5DADA5] hover:bg-[#4A9B93] text-white">
               Back to Yardit
             </Button>

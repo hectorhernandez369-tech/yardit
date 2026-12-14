@@ -1,3 +1,4 @@
+import { useVendorPins, managePins, refreshVendorPins } from "@/lib/vendorPins";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
@@ -52,17 +53,8 @@ export default function MyTrucksSection({ vendorAccount: providedVendorAccount, 
   const pinUsageStatus = getVendorUsageLimitStatus({ account: vendorAccount, pins: [] });
   const max_pins = pinUsageStatus.allowed.pins;
 
-  const { data: pins = [] } = useQuery({
-    queryKey: ["vendorPins", vendorAccount?.id],
-    queryFn: () => base44.entities.VendorPin.filter({ vendor_account_id: vendorAccount.id }),
-    enabled: hasVendorAccount,
-  });
-
-  const { data: allCheckIns = [] } = useQuery({
-    queryKey: ["vendorPinCheckIns", vendorAccount?.id],
-    queryFn: () => base44.entities.VendorPinCheckIn.filter({ vendor_account_id: vendorAccount.id }, "-created_date"),
-    enabled: hasVendorAccount,
-  });
+  const { data: pinData } = useVendorPins(vendorAccount?.id, currentUser?.id);
+  const { pins = [], checkIns: allCheckIns = [] } = pinData || {};
 
   const { data: authorizedUsers = [] } = useQuery({
     queryKey: ["authorizedUsers", vendorAccount?.id],

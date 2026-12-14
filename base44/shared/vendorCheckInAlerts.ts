@@ -1,3 +1,4 @@
+import { isPublicVendor } from './vendorAccess.ts';
 import { getSavedVendorAlertArea, getVerifiedVendorAlertHome, isVendorFollow } from './vendorAlertArea.ts';
 
 function validPoint(lat, lng) {
@@ -28,7 +29,7 @@ export async function getPublicAlertStop(entities, checkInId) {
       vendor_pin_id: checkIn.vendor_pin_id, vendor_account_id: checkIn.vendor_account_id, ...liveCheckInWindow(timestamp),
     }, '-created_date', 1),
   ]);
-  if (!pin || !vendor || pin.is_active === false || vendor.is_active === false || latest?.id !== checkInId) return null;
+  if (!pin || !isPublicVendor(vendor) || pin.is_active === false || latest?.id !== checkInId) return null;
   return { checkIn, pin, vendor };
 }
 

@@ -1,3 +1,4 @@
+import { isFreeVendor } from "../../base44/shared/vendorAccess.ts";
 export const VENDOR_SETUP_STEPS = [
   {
     key: "business_info",
@@ -41,31 +42,37 @@ export function getVendorSetupProgress(account, pins = []) {
     hasValue(account?.business_zip_code)
   );
 
+  const free = isFreeVendor(account);
+  const steps = free ? [
+    { key: "business_info", title: "Publish Profile", description: "Review and publish your business page.", dashboardTab: "profile" },
+    VENDOR_SETUP_STEPS[1],
+  ] : VENDOR_SETUP_STEPS;
   const completed = {
-    business_info: hasValue(account?.business_name) && hasValue(account?.business_category) && hasValue(account?.description) && hasValue(account?.phone) && businessAddressComplete,
+    business_info: free ? account.vendor_profile_public !== false : hasValue(account?.business_name) && hasValue(account?.business_category) && hasValue(account?.description) && hasValue(account?.phone) && businessAddressComplete,
     first_pin: (pins || []).some((pin) => pin.is_active !== false),
     logo: hasValue(account?.business_logo),
     tier: account?.setup_tier_confirmed === true,
     dashboard: account?.setup_dashboard_entered === true,
   };
 
-  const completedCount = VENDOR_SETUP_STEPS.filter((step) => completed[step.key]).length;
-  const total = VENDOR_SETUP_STEPS.length;
+  const completedCount = steps.filter((step) => completed[step.key]).length;
+  const total = steps.length;
 
   return {
+    steps,
     completed,
     completedCount,
     total,
     percent: Math.round((completedCount / total) * 100),
     isComplete: completedCount === total,
-    remainingSteps: VENDOR_SETUP_STEPS.filter((step) => !completed[step.key]),
+    remainingSteps: steps.filter((step) => !completed[step.key]),
   };
 }
 
 export function getFirstIncompleteSetupIndex(account, pins = []) {
   const progress = getVendorSetupProgress(account, pins);
-  const index = VENDOR_SETUP_STEPS.findIndex((step) => !progress.completed[step.key]);
-  return index === -1 ? VENDOR_SETUP_STEPS.length - 1 : index;
+  const index = progress.steps.findIndex((step) => !progress.completed[step.key]);
+  return index === -1 ? progress.steps.length - 1 : index;
 }
 
 export function getVendorSetupStepUrl(stepKey) {

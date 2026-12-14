@@ -1,3 +1,4 @@
+import { isInvited } from '../../shared/vendorAccess.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 
 const VENDOR_ACCOUNT_PREFIX = 'VND';
@@ -54,31 +55,6 @@ async function readSetting(base44, key) {
   return rows?.[0]?.value || '';
 }
 
-function getVendorBetaAllowlist(raw) {
-  if (!raw) return [];
-  let parsed = [];
-  try {
-    const json = JSON.parse(raw);
-    parsed = Array.isArray(json) ? json : [json];
-  } catch {
-    parsed = String(raw).split(',').map((entry) => entry.trim()).filter(Boolean);
-  }
-  return parsed.map((entry) => String(entry).trim()).filter(Boolean).flatMap((entry) => entry.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
-}
-
-function isVendorLaunchBypassUser(user, allowlistRaw) {
-  if (!user) return false;
-  const role = String(user.role || '').toLowerCase();
-  if (role === 'admin' || role === 'master' || role === 'super_master' || user.isAdmin === true) return true;
-  const allowlist = getVendorBetaAllowlist(allowlistRaw);
-  const email = String(user.email || '').toLowerCase();
-  const id = user.id || '';
-  return allowlist.some((entry) => {
-    const value = String(entry).toLowerCase();
-    return value && (value === email || value === id);
-  });
-}
-
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -86,7 +62,7 @@ export default async function(req) {
     if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json().catch(() => ({}));
-    const businessForm = body?.businessForm || {};
+    const businessForm = { ...body?.businessForm };
     const organizerType = body?.organizerType || 'vendor_event';
     const targetOrganizerType = normalizeOrganizerType(organizerType);
 
@@ -103,12 +79,16 @@ export default async function(req) {
       const publicEnabledRaw = await readSetting(base44, 'vendor_public_signup_enabled');
       const publicEnabled = String(publicEnabledRaw || '').toLowerCase() === 'true';
       const allowlistRaw = await readSetting(base44, 'vendor_beta_allowlist');
-      const authorized = publicEnabled || alreadyVendor || isVendorLaunchBypassUser(user, allowlistRaw);
+      const authorized = publicEnabled || alreadyVendor || ['admin', 'master', 'super_master'].includes(user.role) || isInvited(user, allowlistRaw);
       if (!authorized) {
         return Response.json({ error: 'Vendor public signup is not available yet.', code: 'vendor_signup_closed' }, { status: 403 });
       }
     }
 
+    const isVendor = targetOrganizerType === 'vendor_event';
+    if (isVendor) {
+      for (const field of ['business_tax_id', 'business_street_address', 'business_zip_code']) delete businessForm[field];
+    }
     const businessName = String(businessForm.business_name || '').trim();
     const businessCategory = String(businessForm.business_category || '').trim();
     const businessTaxId = String(businessForm.business_tax_id || '').trim();
@@ -149,7 +129,9 @@ export default async function(req) {
       business_street_address: String(businessForm.business_street_address || '').trim(), business_city: String(businessForm.business_city || '').trim(), business_state: String(businessForm.business_state || ''), business_zip_code: String(businessForm.business_zip_code || '').trim(),
       business_address: businessAddress, location: businessAddress, website: String(businessForm.website || '').trim(), phone: String(businessForm.phone || '').trim(), business_phone: String(businessForm.phone || '').trim(),
       facebook_url: String(businessForm.facebook_url || '').trim(), instagram_url: String(businessForm.instagram_url || '').trim(), tiktok_url: String(businessForm.tiktok_url || '').trim(),
-      ...identityFields, vendor_tier: 'free', vendor_setup_status: 'setup_required', extra_users_count: 0, extra_pins_count: 0, current_authorized_users: 1, current_vendor_pins: 0, is_active: true,
+      ...identityFields,
+      ...(isVendor ? { vendor_profile_public: false, setup_tier_confirmed: true, public_contact_visibility: 'hide' } : {}),
+      vendor_tier: 'free', vendor_setup_status: 'setup_required', extra_users_count: 0, extra_pins_count: 0, current_authorized_users: 1, current_vendor_pins: 0, is_active: true,
     });
 
     await Promise.all([

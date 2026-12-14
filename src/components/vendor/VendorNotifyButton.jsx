@@ -13,7 +13,7 @@ export default function VendorNotifyButton({ account }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const queryKey = ["vendorFollow", shopper?.id, account.id];
-  const owner = !!shopper && (account.owner_user_id === shopper.id || (!!shopper.email && account.owner_email === shopper.email));
+  const owner = account.is_owner === true || !!shopper && (account.owner_user_id === shopper.id || (!!shopper.email && account.owner_email === shopper.email));
   const state = useQuery({
     queryKey,
     enabled: !!shopper?.id && !owner,

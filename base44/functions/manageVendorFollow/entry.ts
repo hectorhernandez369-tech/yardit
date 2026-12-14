@@ -1,3 +1,4 @@
+import { isPublicVendor } from '../../shared/vendorAccess.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.64';
 import { getSavedVendorAlertArea, getVerifiedVendorAlertHome, isVendorFollow, preferredVendorFollow } from '../../shared/vendorAlertArea.ts';
 import { allMatching } from '../../shared/vendorCheckInAlerts.ts';
@@ -78,7 +79,7 @@ export default async function(req) {
     }
 
     const [vendor] = await base44.asServiceRole.entities.VendorAccount.filter({ id: vendorId }, '-created_date', 1);
-    if (!vendor || vendor.is_active === false) return fail('This vendor page is unavailable.', 404);
+    if (!isPublicVendor(vendor)) return fail('This vendor page is unavailable.', 404);
     if (vendor.owner_user_id === user.id || (user.email && vendor.owner_email?.toLowerCase() === user.email.toLowerCase())) {
       return fail('You already manage this vendor.', 403);
     }

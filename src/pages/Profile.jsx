@@ -106,7 +106,7 @@ export default function ProfilePage() {
   });
 
   const { data: vendorGateSettings = [] } = useQuery({
-    queryKey: ["vendorLaunchGateSettings"],
+    queryKey: ["vendorLaunchGateSettings", user?.id],
     queryFn: async () => {
       const response = await base44.functions.invoke("getPublicAppSettings", {});
       return response?.data?.settings || [];

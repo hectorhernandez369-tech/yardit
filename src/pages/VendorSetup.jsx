@@ -1,3 +1,4 @@
+import { useVendorPins } from "@/lib/vendorPins";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -6,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import VendorSetupProgress from "@/components/vendor/VendorSetupProgress";
-import { VENDOR_SETUP_STEPS, getFirstIncompleteSetupIndex, getVendorSetupProgress, getVendorSetupDashboardStepUrl } from "@/lib/vendorSetup";
+import { getFirstIncompleteSetupIndex, getVendorSetupProgress, getVendorSetupDashboardStepUrl } from "@/lib/vendorSetup";
 
 export default function VendorSetup() {
   const navigate = useNavigate();
@@ -33,29 +34,25 @@ export default function VendorSetup() {
 
   const account = accounts.find((item) => item.is_active !== false) || accounts[0];
 
-  const { data: pins = [], isLoading: loadingPins } = useQuery({
-    queryKey: ["vendorSetupPins", account?.id],
-    queryFn: () => base44.entities.VendorPin.filter({ vendor_account_id: account.id }, "-created_date"),
-    enabled: !!account?.id,
-  });
-
+  const { data: pinData, isLoading: loadingPins } = useVendorPins(account?.id, user?.id);
+  const pins = pinData?.pins || [];
   const progress = useMemo(() => getVendorSetupProgress(account, pins), [account, pins]);
 
   useEffect(() => {
     if (!account?.id) return;
-    const requestedIndex = VENDOR_SETUP_STEPS.findIndex((step) => step.key === requestedStep);
+    const requestedIndex = progress.steps.findIndex((step) => step.key === requestedStep);
     setActiveIndex(requestedIndex >= 0 ? requestedIndex : getFirstIncompleteSetupIndex(account, pins));
   }, [account?.id, pins.length, requestedStep]);
 
-  const activeStep = VENDOR_SETUP_STEPS[activeIndex] || VENDOR_SETUP_STEPS[0];
+  const activeStep = progress.steps[activeIndex] || progress.steps[0];
   const loading = loadingUser || loadingAccount || loadingPins;
 
   const openActiveStep = () => {
-    navigate(getVendorSetupDashboardStepUrl(activeStep.key));
+    navigate(getVendorSetupDashboardStepUrl(activeStep.key) + "&account=" + account.id);
   };
 
   const goNext = () => {
-    setActiveIndex((index) => Math.min(index + 1, VENDOR_SETUP_STEPS.length - 1));
+    setActiveIndex((index) => Math.min(index + 1, progress.steps.length - 1));
   };
 
   const goBack = () => {
@@ -85,7 +82,7 @@ export default function VendorSetup() {
         <VendorSetupProgress account={account} pins={pins} onContinue={openActiveStep} />
 
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {VENDOR_SETUP_STEPS.map((step, index) => {
+          {progress.steps.map((step, index) => {
             const complete = progress.completed[step.key];
             const selected = index === activeIndex;
             return (
@@ -118,7 +115,7 @@ export default function VendorSetup() {
               <Button onClick={goBack} disabled={activeIndex === 0} variant="outline" className="w-full rounded-xl sm:w-auto">Back</Button>
               <div className="grid gap-2 sm:flex">
                 <Button onClick={() => navigate("/VendorDashboard")} variant="outline" className="w-full rounded-xl sm:w-auto">Finish Later</Button>
-                <Button onClick={goNext} disabled={activeIndex === VENDOR_SETUP_STEPS.length - 1} className="w-full rounded-xl bg-[#F4A849] text-[#2C4F4E] hover:bg-[#E39635] sm:w-auto">Next</Button>
+                <Button onClick={goNext} disabled={activeIndex === progress.steps.length - 1} className="w-full rounded-xl bg-[#F4A849] text-[#2C4F4E] hover:bg-[#E39635] sm:w-auto">Next</Button>
               </div>
             </div>
           </CardContent>

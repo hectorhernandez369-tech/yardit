@@ -12,36 +12,10 @@ export function isVendorPublicSignupEnabled(settings) {
   return String(setting?.value || "").toLowerCase() === "true";
 }
 
-export function getVendorBetaAllowlist(settings) {
-  const setting = findSetting(settings, "vendor_beta_allowlist");
-  const raw = setting?.value || "";
-  if (!raw) return [];
-  let parsed = [];
-  try {
-    const json = JSON.parse(raw);
-    parsed = Array.isArray(json) ? json : [json];
-  } catch {
-    parsed = String(raw).split(",").map((entry) => entry.trim()).filter(Boolean);
-  }
-  return parsed
-    .map((entry) => String(entry).trim())
-    .filter(Boolean)
-    .flatMap((entry) => entry.split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
-}
-
 export function isVendorLaunchBypassUser(user, settings) {
-  if (!user) return false;
-  const role = String(user.role || "").toLowerCase();
-  if (role === "admin" || role === "master" || role === "super_master" || user.isAdmin === true) {
-    return true;
-  }
-  const allowlist = getVendorBetaAllowlist(settings);
-  const email = String(user.email || "").toLowerCase();
-  const id = user.id || "";
-  return allowlist.some((entry) => {
-    const value = String(entry).toLowerCase();
-    return value && (value === email || value === id);
-  });
+  if (!user?.id) return false;
+  return ["admin", "master", "super_master"].includes(user.role) ||
+    findSetting(settings, "vendor_beta_access")?.value === "true";
 }
 
 // Allow Vendor signup/access when ANY bypass condition is true.

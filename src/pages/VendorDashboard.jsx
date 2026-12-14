@@ -1,3 +1,5 @@
+import { useVendorPins, refreshVendorPins } from "@/lib/vendorPins";
+import { isFreeVendor } from "../../base44/shared/vendorAccess.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -166,17 +168,10 @@ export default function VendorDashboard() {
     account.owner_email === user?.email
   );
 
-  const { data: pins = [] } = useQuery({
-    queryKey: ["vendorDashboardPins", account?.id],
-    queryFn: () => base44.entities.VendorPin.filter({ vendor_account_id: account.id }, "-created_date"),
-    enabled: !!account?.id,
-  });
-
-  const { data: checkIns = [] } = useQuery({
-    queryKey: ["vendorDashboardCheckIns", account?.id],
-    queryFn: () => base44.entities.VendorPinCheckIn.filter({ vendor_account_id: account.id }, "-created_date"),
-    enabled: !!account?.id,
-  });
+  const { data: pinData, isError: pinError, refetch: retryPins } = useVendorPins(account?.id, user?.id);
+  const { pins = [], checkIns = [] } = pinData || {};
+  const freeVendor = isFreeVendor(account);
+  const allowedTab = tab => !freeVendor || ["profile", "pins", "history"].includes(tab);
 
   const { data: users = [] } = useQuery({
     queryKey: ["vendorDashboardUsers", account?.id],
@@ -192,8 +187,7 @@ export default function VendorDashboard() {
 
   const refreshDashboard = () => {
     queryClient.invalidateQueries({ queryKey: ["vendorDashboardAccounts"] });
-    queryClient.invalidateQueries({ queryKey: ["vendorDashboardPins"] });
-    queryClient.invalidateQueries({ queryKey: ["vendorDashboardCheckIns"] });
+    refreshVendorPins(queryClient);
     queryClient.invalidateQueries({ queryKey: ["vendorDashboardUsers"] });
     queryClient.invalidateQueries({ queryKey: ["vendorDashboardUpdates"] });
   };
@@ -294,7 +288,7 @@ export default function VendorDashboard() {
 
   // Mark dashboard as entered for setup tracking
   useEffect(() => {
-    if (!account?.id || account.setup_dashboard_entered === true) return;
+    if (!isOwner || !account?.id || account.setup_dashboard_entered === true) return;
     base44.entities.VendorAccount.update(account.id, {
       setup_dashboard_entered: true,
       vendor_setup_status: setupProgress.isComplete ? "complete" : "in_progress",
@@ -302,7 +296,7 @@ export default function VendorDashboard() {
   }, [account?.id]);
 
   useEffect(() => {
-    if (!account?.id || account.vendor_setup_status === "complete" || !setupProgress.isComplete) return;
+    if (!isOwner || !account?.id || account.vendor_setup_status === "complete" || !setupProgress.isComplete) return;
     base44.entities.VendorAccount.update(account.id, { vendor_setup_status: "complete" }).then(refreshDashboard);
   }, [account?.id, setupProgress.isComplete]);
 
@@ -344,7 +338,7 @@ export default function VendorDashboard() {
 
   return (
     <div className="w-full min-h-screen overflow-x-hidden bg-slate-50">
-      <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-0 min-w-0">
+      <Tabs value={allowedTab(activeTab) ? activeTab : "profile"} onValueChange={handleTabChange} className="space-y-0 min-w-0">
         {/* Dashboard header */}
         <div className="bg-gradient-to-br from-[#2C4F4E] to-[#3d6b6a] text-white shadow-lg">
           <div className="max-w-7xl mx-auto w-full px-0 sm:px-5 lg:px-6 pt-0 sm:pt-6">
@@ -364,7 +358,7 @@ export default function VendorDashboard() {
                   { value: "history", label: "History" },
                   { value: "tier", label: "Plan & Billing" },
                   { value: "users", label: "Team" },
-                ].map((tab) => (
+                ].filter(tab => allowedTab(tab.value)).map((tab) => (
                   <TabsTrigger
                     key={tab.value}
                     value={tab.value}
@@ -380,7 +374,8 @@ export default function VendorDashboard() {
 
         <div className="max-w-7xl mx-auto w-full min-w-0 p-2 pb-24 sm:p-5 sm:pb-24 lg:p-6 lg:pb-24 space-y-3 sm:space-y-6">
           {canAdminPreview && <AdminPreviewBanner account={account} onExit={handleExitAdminMode} />}
-          {showSetupReminder && !setupProgress.isComplete && (
+          {pinError && <button type="button" className="p-3 text-red-800 underline" onClick={() => retryPins()}>Could not load your pins. Try again</button>}
+          {isOwner && showSetupReminder && !setupProgress.isComplete && (
             <VendorSetupProgress
               account={account}
               pins={pins}
@@ -388,7 +383,12 @@ export default function VendorDashboard() {
               onDismiss={() => setShowSetupReminder(false)}
               onContinue={() => {
                 const nextStep = setupProgress.remainingSteps[0];
-                window.location.href = nextStep ? getVendorSetupStepUrl(nextStep.key) : "/VendorSetup";
+                if (freeVendor) {
+                  handleTabChange(nextStep?.dashboardTab || "profile");
+                  document.getElementById("vendor-profile-editor")?.scrollIntoView({ behavior: "smooth" });
+                } else {
+                  window.location.href = nextStep ? getVendorSetupStepUrl(nextStep.key) : "/VendorSetup";
+                }
               }}
             />
           )}
@@ -399,9 +399,9 @@ export default function VendorDashboard() {
 
           <TabsContent value="profile" className="mt-0 min-w-0"><VendorBusinessPage account={account} pins={pins} checkIns={checkIns} updates={updates} onRefresh={refreshDashboard} /></TabsContent>
           <TabsContent value="pins" className="mt-0 min-w-0"><MyTrucksSection vendorAccount={account} currentUser={user} onRefresh={refreshDashboard} /></TabsContent>
-          <TabsContent value="users" className="mt-0 min-w-0"><VendorUsersTab account={account} users={users} user={user} pins={pins} isOwner={isOwner} onRefresh={refreshDashboard} /></TabsContent>
-          <TabsContent value="tier" className="mt-0 min-w-0"><VendorBillingTab account={account} onRefresh={refreshDashboard} /></TabsContent>
-          <TabsContent value="events" className="mt-0 min-w-0"><VendorEventsTab account={account} user={user} /></TabsContent>
+          {!freeVendor && <TabsContent value="users" className="mt-0 min-w-0"><VendorUsersTab account={account} users={users} user={user} pins={pins} isOwner={isOwner} onRefresh={refreshDashboard} /></TabsContent>}
+          {!freeVendor && <TabsContent value="tier" className="mt-0 min-w-0"><VendorBillingTab account={account} onRefresh={refreshDashboard} /></TabsContent>}
+          {!freeVendor && <TabsContent value="events" className="mt-0 min-w-0"><VendorEventsTab account={account} user={user} /></TabsContent>}
           <TabsContent value="history" className="mt-0 min-w-0"><VendorPinHistoryTab pins={pins} checkIns={checkIns} /></TabsContent>
         </div>
       </Tabs>

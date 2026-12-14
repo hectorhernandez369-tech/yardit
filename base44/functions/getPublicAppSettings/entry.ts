@@ -1,17 +1,19 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
+import { isInvited } from '../../shared/vendorAccess.ts';
 
-Deno.serve(async (req) => {
+export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
-    const settings = await base44.asServiceRole.entities.AppSetting.list();
-
-    return Response.json({
-      settings: settings.map((setting) => ({
-        key: setting.key,
-        value: setting.value,
-      })),
-    });
-  } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    const rows = await base44.asServiceRole.entities.AppSetting.list();
+    const list = rows.find(row => row.key === 'vendor_beta_allowlist');
+    const settings = rows.filter(row => !['vendor_beta_allowlist', 'vendor_beta_access'].includes(row.key))
+      .map(({ key, value }) => ({ key, value }));
+    if (list) {
+      const user = await base44.auth.me().catch(() => null);
+      if (isInvited(user, list.value)) settings.push({ key: 'vendor_beta_access', value: 'true' });
+    }
+    return Response.json({ settings }, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch {
+    return Response.json({ error: 'Settings unavailable.' }, { status: 500 });
   }
-});
+}

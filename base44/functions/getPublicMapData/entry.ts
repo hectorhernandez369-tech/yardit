@@ -1,3 +1,5 @@
+import { isPublicVendor, publicLocation, isFreeVendor } from '../../shared/vendorAccess.ts';
+import { isCurrentPublicCheckIn, liveCheckInWindow } from '../../shared/vendorCheckInAlerts.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.57';
 import tzLookup from 'npm:tz-lookup@6.1.25';
 import { isDeveloperListing } from '../../shared/developerAccess.ts';
@@ -89,7 +91,7 @@ function isActivePromo(promo) {
 }
 
 function isPublicVendorEvent(event, now) {
-  if (!event) return false;
+  if (!event || ['cancelled', 'canceled', 'ended', 'expired'].includes(event.status)) return false;
   if (!isValidCoordinate(event.latitude) || !isValidCoordinate(event.longitude)) return false;
   if (!['published', 'active'].includes(event.status) && !['coming_soon', 'active'].includes(event.visibility_status)) return false;
   if (event.endDateTime) {
@@ -100,13 +102,7 @@ function isPublicVendorEvent(event, now) {
 }
 
 function isLiveVendorCheckIn(checkIn, now) {
-  if (!checkIn || !['live', 'scheduled_live'].includes(checkIn.status)) return false;
-  if (!isValidCoordinate(checkIn.checkin_latitude) || !isValidCoordinate(checkIn.checkin_longitude)) return false;
-  if (checkIn.checkin_end_time) {
-    const end = new Date(checkIn.checkin_end_time);
-    if (!Number.isNaN(end.getTime()) && now > end) return false;
-  }
-  return true;
+  return isCurrentPublicCheckIn(checkIn, now.getTime());
 }
 
 function resolvePublicContactVisibility(accountVisibility = 'hide', eventVisibility = 'inherit') {
@@ -143,7 +139,7 @@ function pickPublicListing(listing) {
 
 const promoFields = ['id', 'code', 'title', 'status', 'promo_door_enabled', 'promo_door_lat', 'promo_door_lng', 'geographic_limit_type', 'geo_center_lat', 'geo_center_lng', 'promo_icon_logo_url', 'promo_icon_size_px', 'promo_icon_glow_enabled', 'promo_icon_animation', 'promo_min_zoom', 'promo_max_zoom', 'geo_display_label', 'default_discount_percent', 'starts_at', 'expires_at', 'applies_to_tiers'];
 const vendorEventFields = ['id', 'organizer_business_id', 'organizer_business_name', 'organizer_logo', 'title', 'description', 'category', 'event_type', 'status', 'visibility_status', 'public_contact_visibility', 'startDateTime', 'endDateTime', 'earlyVisibilityStartDateTime', 'display_address', 'latitude', 'longitude', 'timeZoneId', 'radius_feet', 'photos', 'flyer_url', 'logo', 'icon', 'coming_soon_start_date'];
-const vendorAccountFields = ['id', 'business_name', 'vendor_display_name', 'business_logo', 'business_category', 'vendor_slug', 'description', 'location', 'facebook_url', 'instagram_url', 'tiktok_url', 'vendor_tier', 'is_active'];
+const vendorAccountFields = ['id', 'business_name', 'vendor_display_name', 'business_logo', 'business_category', 'vendor_slug', 'description', 'facebook_url', 'instagram_url', 'tiktok_url', 'vendor_tier', 'is_active'];
 const vendorPinFields = ['id', 'vendor_account_id', 'pin_name', 'pin_logo_url', 'pin_icon_url', 'pin_icon_style', 'description', 'is_active', 'scheduled_date', 'scheduled_start_time', 'scheduled_end_time', 'recurring_schedule', 'scheduled_location_label', 'scheduled_lat', 'scheduled_lng', 'schedule_status'];
 const vendorCheckInFields = ['id', 'vendor_pin_id', 'vendor_account_id', 'checkin_latitude', 'checkin_longitude', 'checkin_display_address', 'checkin_start_time', 'checkin_end_time', 'pin_animation', 'status'];
 const joinRequestFields = ['id', 'listingId', 'saleListingId', 'requesterUserId', 'status', 'removed_by_eo', 'removed_by_listing_owner', 'participant_origin_snapshot'];
@@ -218,7 +214,7 @@ export default async function(req) {
       const [pin] = await base44.asServiceRole.entities.VendorPin.filter({ id: vendorPinId }, '-created_date', 1);
       if (!pin || pin.is_active === false) return Response.json({ vendorPin: null });
       const [account] = await base44.asServiceRole.entities.VendorAccount.filter({ id: pin.vendor_account_id }, '-created_date', 1);
-      if (!account || account.is_active === false) return Response.json({ vendorPin: null });
+      if (!isPublicVendor(account)) return Response.json({ vendorPin: null });
       const [checkIn] = await base44.asServiceRole.entities.VendorPinCheckIn.filter({
         vendor_pin_id: pin.id,
         vendor_account_id: account.id,
@@ -231,7 +227,7 @@ export default async function(req) {
       if (!matchesAlert || !isLiveVendorCheckIn(checkIn, now)) return Response.json({ vendorPin: null });
       return Response.json({ vendorPin: {
         pin: pick(pin, ['id', 'vendor_account_id', 'pin_name', 'pin_logo_url', 'pin_icon_url', 'pin_icon_style', 'description', 'is_active']),
-        account: pick(account, vendorAccountFields),
+        account: { ...pick(account, vendorAccountFields), location: publicLocation(account), ...publicContact(account) },
         checkIn: pick(checkIn, vendorCheckInFields),
       } });
     }
@@ -260,14 +256,34 @@ export default async function(req) {
       return Response.json({ listing: pickPublicListing(listing) });
     }
 
-    const [listingRows, halloweenRows, promoRows, vendorEventRows, vendorAccountRows, vendorPinRows, vendorCheckInRows, scheduleRows, leagueEventRows, leagueGameRows, joinRequestRows] = await Promise.all([
+    const entities = base44.asServiceRole.entities;
+    const stops = await entities.VendorPinCheckIn.filter(liveCheckInWindow(now.getTime()), '-created_date', 500);
+    const [accounts, pins] = await Promise.all([
+      entities.VendorAccount.list('-updated_date', 1000),
+      entities.VendorPin.list('-updated_date', 1000),
+    ]);
+    const visible = new Map(accounts.filter(isPublicVendor).map(account => [account.id, account]));
+    const activePins = new Map(pins.filter(pin => pin.is_active !== false && visible.has(pin.vendor_account_id))
+      .map(pin => [pin.id, pin]));
+    const liveIds = new Set();
+    const vendorCheckIns = stops.filter(stop => {
+      if (!isLiveVendorCheckIn(stop, now) || activePins.get(stop.vendor_pin_id)?.vendor_account_id !== stop.vendor_account_id || liveIds.has(stop.vendor_pin_id)) return false;
+      liveIds.add(stop.vendor_pin_id);
+      return true;
+    }).map(stop => pick(stop, vendorCheckInFields));
+    const vendorPins = [...activePins.values()].filter(pin => liveIds.has(pin.id) ||
+      (body.vendorsOnly && !isFreeVendor(visible.get(pin.vendor_account_id)) && pin.schedule_status === 'scheduled'))
+      .map(pin => pick(pin, vendorPinFields));
+    const accountIds = new Set(vendorPins.map(pin => pin.vendor_account_id));
+    const vendorAccounts = [...visible.values()].filter(account => accountIds.has(account.id))
+      .map(account => ({ ...pick(account, vendorAccountFields), location: publicLocation(account), ...publicContact(account) }));
+    if (body.vendorsOnly) return Response.json({ vendorAccounts, vendorPins, vendorCheckIns });
+
+    const [listingRows, halloweenRows, promoRows, vendorEventRows, scheduleRows, leagueEventRows, leagueGameRows, joinRequestRows] = await Promise.all([
       base44.asServiceRole.entities.Listing.list('-created_date', 500),
       base44.asServiceRole.entities.Location.filter({ type: 'halloween_candy', status: 'active' }, '-created_date', 500),
       base44.asServiceRole.entities.ResidentialPromoCode.list('-updated_date', 100),
       base44.asServiceRole.entities.VendorEvent.list('startDateTime', 200),
-      base44.asServiceRole.entities.VendorAccount.list('-updated_date', 300),
-      base44.asServiceRole.entities.VendorPin.list('-updated_date', 300),
-      base44.asServiceRole.entities.VendorPinCheckIn.list('-created_date', 300),
       base44.asServiceRole.entities.EventScheduleEntry.list('sort_order', 1000),
       base44.asServiceRole.entities.LeagueEventGame.list('display_order', 1000),
       base44.asServiceRole.entities.LeagueGame.list('sort_order', 1000),
@@ -289,12 +305,6 @@ export default async function(req) {
     const linkedLeagueGameIds = new Set(leagueEventLinks.map((link) => link.league_game_id).filter(Boolean));
     const leagueGames = leagueGameRows.filter((game) => linkedLeagueGameIds.has(game?.id)).map((game) => pick(game, leagueGameFields));
     const vendorEvents = publicVendorEventRows.map((event) => pick(event, vendorEventFields));
-    const liveCheckIns = vendorCheckInRows.filter((checkIn) => isLiveVendorCheckIn(checkIn, now));
-    const liveVendorAccountIds = new Set(liveCheckIns.map((checkIn) => checkIn.vendor_account_id));
-    const liveVendorPinIds = new Set(liveCheckIns.map((checkIn) => checkIn.vendor_pin_id));
-    const vendorAccounts = vendorAccountRows.filter((account) => account?.is_active !== false && liveVendorAccountIds.has(account.id)).map((account) => ({ ...pick(account, vendorAccountFields), ...publicContact(account) }));
-    const vendorPins = vendorPinRows.filter((pin) => pin?.is_active !== false && liveVendorPinIds.has(pin.id)).map((pin) => pick(pin, vendorPinFields));
-    const vendorCheckIns = liveCheckIns.map((checkIn) => pick(checkIn, vendorCheckInFields));
     const publicListingIds = new Set(listings.map((listing) => listing.id));
     const joinRequests = joinRequestRows
       .filter((request) => request?.status === 'approved' && request?.removed_by_eo !== true && request?.removed_by_listing_owner !== true)

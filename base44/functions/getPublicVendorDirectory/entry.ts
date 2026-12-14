@@ -1,3 +1,4 @@
+import { publicVendorFilter } from '../../shared/vendorAccess.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.64';
 import { isCurrentPublicCheckIn, liveCheckInWindow } from '../../shared/vendorCheckInAlerts.ts';
 
@@ -40,9 +41,7 @@ function matchingFields(fields: string[], pattern: string) {
 
 function directoryQuery(includeOrganizers: boolean, search?: Record<string, unknown>) {
   const conditions: Record<string, unknown>[] = [
-    { is_active: { $ne: false } },
-    { is_internal_admin_vendor: { $ne: true } },
-    { is_demo_vendor: { $ne: true } },
+    publicVendorFilter,
   ];
   if (!includeOrganizers) conditions.push(
     { organization_type: { $nin: organizerTypes } },
