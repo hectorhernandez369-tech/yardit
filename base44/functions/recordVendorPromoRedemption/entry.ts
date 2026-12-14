@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
 
     const [account] = await base44.asServiceRole.entities.VendorAccount.filter({ id: vendor_account_id });
     if (!isVendorOwner(account, user)) return Response.json({ error: 'Forbidden' }, { status: 403 });
-    if (account.is_active === false || isFreeVendor(account)) {
+    if (req.headers?.get('X-Data-Env') === 'dev' || account.is_active === false || isFreeVendor(account)) {
       return Response.json({ error: 'Paid vendor features are unavailable during free testing.' }, { status: 403 });
     }
     // Fetch promo to compute benefits_expire_at if not passed

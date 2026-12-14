@@ -3,7 +3,7 @@ import { isFreeVendor } from "../../base44/shared/vendorAccess.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { base44 } from "@/api/base44Client";
+import { base44, isVendorPilotPreview } from "@/api/base44Client";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Loader2 } from "lucide-react";
 import BusinessHero from "@/components/vendor/BusinessHero";
@@ -171,7 +171,7 @@ export default function VendorDashboard() {
   const { data: pinData, isError: pinError, refetch: retryPins } = useVendorPins(account?.id, user?.id);
   const { pins = [], checkIns = [] } = pinData || {};
   const freeVendor = isFreeVendor(account);
-  const allowedTab = tab => !freeVendor || ["profile", "pins", "history"].includes(tab);
+  const allowedTab = tab => (!freeVendor && !isVendorPilotPreview) || ["profile", "pins", "history"].includes(tab);
 
   const { data: users = [] } = useQuery({
     queryKey: ["vendorDashboardUsers", account?.id],
@@ -377,7 +377,7 @@ export default function VendorDashboard() {
               onDismiss={() => setShowSetupReminder(false)}
               onContinue={() => {
                 const nextStep = setupProgress.remainingSteps[0];
-                if (freeVendor) {
+                if (freeVendor || isVendorPilotPreview) {
                   handleTabChange(nextStep?.dashboardTab || "profile");
                   if (nextStep?.dashboardTab === "profile") window.requestAnimationFrame(() => document.getElementById("vendor-profile-editor")?.scrollIntoView({ behavior: "smooth" }));
                 } else {
@@ -393,9 +393,9 @@ export default function VendorDashboard() {
 
           <TabsContent value="profile" className="mt-0 min-w-0"><VendorBusinessPage account={account} pins={pins} checkIns={checkIns} updates={updates} onRefresh={refreshDashboard} /></TabsContent>
           <TabsContent value="pins" className="mt-0 min-w-0"><MyTrucksSection vendorAccount={account} currentUser={user} onRefresh={refreshDashboard} /></TabsContent>
-          {!freeVendor && <TabsContent value="users" className="mt-0 min-w-0"><VendorUsersTab account={account} users={users} user={user} pins={pins} isOwner={isOwner} onRefresh={refreshDashboard} /></TabsContent>}
-          {!freeVendor && <TabsContent value="tier" className="mt-0 min-w-0"><VendorBillingTab account={account} onRefresh={refreshDashboard} /></TabsContent>}
-          {!freeVendor && <TabsContent value="events" className="mt-0 min-w-0"><VendorEventsTab account={account} user={user} /></TabsContent>}
+          {!isVendorPilotPreview && !freeVendor && <TabsContent value="users" className="mt-0 min-w-0"><VendorUsersTab account={account} users={users} user={user} pins={pins} isOwner={isOwner} onRefresh={refreshDashboard} /></TabsContent>}
+          {!isVendorPilotPreview && !freeVendor && <TabsContent value="tier" className="mt-0 min-w-0"><VendorBillingTab account={account} onRefresh={refreshDashboard} /></TabsContent>}
+          {!isVendorPilotPreview && !freeVendor && <TabsContent value="events" className="mt-0 min-w-0"><VendorEventsTab account={account} user={user} /></TabsContent>}
           <TabsContent value="history" className="mt-0 min-w-0"><VendorPinHistoryTab pins={pins} checkIns={checkIns} /></TabsContent>
         </div>
       </Tabs>

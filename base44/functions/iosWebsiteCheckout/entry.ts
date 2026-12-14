@@ -68,7 +68,7 @@ Deno.serve(async (req) => {
         const id = body.payload?.vendor_account_id;
         if (!id || typeof id !== "string") return response({ error: "Choose a vendor account." }, 400);
         const [account] = await base44.asServiceRole.entities.VendorAccount.filter({ id });
-        if (!isVendorOwner(account, user) || account.is_active === false || isFreeVendor(account)) {
+        if (req.headers?.get("X-Data-Env") === "dev" || !isVendorOwner(account, user) || account.is_active === false || isFreeVendor(account)) {
           return response({ error: "Vendor checkout is unavailable for this account." }, 403);
         }
       }

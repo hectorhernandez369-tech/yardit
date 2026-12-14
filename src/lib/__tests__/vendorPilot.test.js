@@ -224,6 +224,9 @@ test("No free vendor checkout, iOS handoff, promotion or promo redemption", asyn
     assert.equal((await call(name, payload)).status, 403, name);
   }
   assert.equal((await call("iosWebsiteCheckout", { action: "create", checkout_function: "createVendorSubscriptionCheckout", payload })).status, 403);
+  account.vendor_tier = "starter";
+  const dev = new Headers({ "X-Data-Env": "dev" });
+  assert.equal((await call("createVendorSubscriptionCheckout", payload, owner, dev)).status, 403);
   for (const name of ["PaymentTransaction", "IosCheckoutHandoff", "VendorPromoRedemption"]) assert.deepEqual(await rows[name].list(), []);
 });
 

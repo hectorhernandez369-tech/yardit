@@ -210,7 +210,7 @@ export default function MyTrucksSection({ vendorAccount: providedVendorAccount, 
         {canManagePins && <Button size="sm" onClick={handleOpenAdd} disabled={!canAddPin} className="shrink-0 gap-1 rounded-full font-heading px-3"><Plus className="w-3.5 h-3.5" /> Add</Button>}
       </div>
 
-      {isFree && <p className="text-sm text-slate-600">One pin. Check in once per day for up to four hours, Friday through Sunday (Pacific time).</p>}
+      {isFree && <p className="text-sm text-slate-600">One pin. Check in once per day for up to four hours, Friday through Sunday (Pacific time). Zoom in to street level to see the pin.</p>}
       {!isFree && canManagePins && !canAddPin && <div className="bg-destructive/10 rounded-xl p-3 flex gap-2"><AlertCircle className="w-4 h-4 text-destructive shrink-0" /><p className="text-xs text-destructive/80">You've reached your limit of {max_pins} truck pin{max_pins > 1 ? "s" : ""} for {tierConfig.name} tier.</p></div>}
 
       {visiblePins.length === 0 ? (

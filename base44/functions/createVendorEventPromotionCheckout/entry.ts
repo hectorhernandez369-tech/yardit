@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
     if (!isVendorOwner(account, user)) {
       return Response.json({ error: 'Only the vendor account owner can purchase this promotion.' }, { status: 403 });
     }
-    if (account.is_active === false || isFreeVendor(account)) {
+    if (req.headers?.get('X-Data-Env') === 'dev' || account.is_active === false || isFreeVendor(account)) {
       return Response.json({ error: 'Paid vendor features are unavailable during free testing.' }, { status: 403 });
     }
     const savedDays = Number(vendorEvent.promotion_upgrade_days);

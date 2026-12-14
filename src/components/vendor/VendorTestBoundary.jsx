@@ -26,6 +26,8 @@ export default function VendorTestBoundary({ children }) {
   return <>
     <div className="bg-teal-900 px-4 py-2 text-center text-sm font-semibold text-white" role="status">
       Vendor test data • Use a sample business and a public location.
+      {window.location.pathname === "/VendorDashboard" &&
+        <a href="/VendorSignup?organizer=vendor_event&mode=add" className="ml-2 underline">Set up a test business</a>}
     </div>
     {children}
   </>;

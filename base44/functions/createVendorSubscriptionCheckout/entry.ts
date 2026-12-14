@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    if (account.is_active === false || isFreeVendor(account)) {
+    if (req.headers?.get('X-Data-Env') === 'dev' || account.is_active === false || isFreeVendor(account)) {
       return Response.json({ error: 'Paid vendor features are unavailable during free testing.' }, { status: 403 });
     }
     if (action === 'demo_skip_subscription') {
