@@ -1,3 +1,4 @@
+import { isFreeVendor, isVendorOwner } from '../../shared/vendorAccess.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 import Stripe from 'npm:stripe@18.5.0';
 
@@ -40,8 +41,11 @@ Deno.serve(async (req) => {
     }
 
     const account = (await base44Admin.entities.VendorAccount.filter({ id: vendor_account_id }))?.[0];
-    if (!account || (account.owner_user_id !== user.id && !(account.owner_email && user.email && account.owner_email === user.email))) {
+    if (!isVendorOwner(account, user)) {
       return Response.json({ error: 'Only the vendor account owner can purchase this promotion.' }, { status: 403 });
+    }
+    if (account.is_active === false || isFreeVendor(account)) {
+      return Response.json({ error: 'Paid vendor features are unavailable during free testing.' }, { status: 403 });
     }
     const savedDays = Number(vendorEvent.promotion_upgrade_days);
     if (!Number.isInteger(savedDays) || savedDays <= 0 || savedDays > 365 || savedDays !== Number(additional_days)) {

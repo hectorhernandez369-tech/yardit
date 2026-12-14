@@ -41,7 +41,7 @@ async function savePin(entities, account, pins, pin, body, stops, now) {
   const tier = account.vendor_tier || 'free';
   const allowance = { free: 1, starter: 1, pro: 1, growth: 2, event_organizer: 5 }[tier] || 1;
   const limit = allowance + (tier === 'free' ? 0 : Number(account.extra_pins_count || 0));
-  if ((!pin || pin.is_active === false) && fields.is_active !== false &&
+  if ((!pin || (pin.is_active === false && fields.is_active === true)) &&
       pins.filter(item => item.is_active !== false).length >= limit) return fail('Your plan’s pin limit has been reached.', 409);
   if (['free', 'starter'].includes(tier)) fields.pin_icon_style = 'default';
   if (tier === 'free') fields.assigned_users = [];
@@ -114,9 +114,11 @@ async function handle(client, body, user) {
   };
   if (body.action === 'list') {
     const { pins, stops } = await readPins();
-    if (owner) return ok({ pins, checkIns: stops });
+    const profile = select(account, ['id', 'vendor_tier', 'business_name', 'business_logo', 'vendor_profile_public']);
+    profile.vendor_profile_public = isPublicVendor(account);
+    if (owner) return ok({ account: profile, pins, checkIns: stops });
     const assigned = new Set(assignment.assigned_pin_ids || []);
-    return ok({ pins: pins.filter(p => assigned.has(p.id)), checkIns: stops.filter(s => assigned.has(s.vendor_pin_id)) });
+    return ok({ account: profile, pins: pins.filter(p => assigned.has(p.id)), checkIns: stops.filter(s => assigned.has(s.vendor_pin_id)) });
   }
   const pinAction = ['savePin', 'schedule'].includes(body.action);
   if (!pinAction && !['start', 'edit', 'live', 'paused', 'ended'].includes(body.action)) return fail('Unknown pin operation.');

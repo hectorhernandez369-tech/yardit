@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { managePins } from "@/lib/vendorPins";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,14 +33,22 @@ export default function VendorPinsTab({ account, pins, users, user, onRefresh, o
       toast.error("You reached your pin limit. Upgrade or add extra pins.");
       return;
     }
-    await base44.entities.VendorPin.create({ ...form, vendor_account_id: account.id, is_active: true });
+    try {
+      await managePins(account.id, "savePin", { values: form });
+    } catch (error) {
+      return toast.error(error.message);
+    }
     setForm({ pin_name: "", description: "", pin_logo_url: "", assigned_users: [] });
     toast.success("Pin profile created");
     onRefresh();
   };
 
   const updatePin = async (pin, patch) => {
-    await base44.entities.VendorPin.update(pin.id, { ...pin, ...patch });
+    try {
+      await managePins(account.id, "savePin", { pinId: pin.id, values: patch });
+    } catch (error) {
+      return toast.error(error.message);
+    }
     onRefresh();
   };
 

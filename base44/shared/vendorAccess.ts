@@ -31,7 +31,8 @@ export const publicVendorFilter = {
   is_demo_vendor: { $ne: true },
   is_internal_admin_vendor: { $ne: true },
   vendor_profile_public: { $ne: false },
-  business_name: { $ne: 'Test Business' },
+  // Legacy QA fixture, which predates the demo flag.
+  id: { $ne: '6a4d80b42c3b481e05540956' },
 };
 
 export function isPublicVendor(account) {
@@ -64,4 +65,11 @@ export function checkInError(tier, stops, now, start, end, existing = false) {
   }
   if (tier === 'free' && end - start > 4 * 3600000) return 'Free check-ins end within four hours of the original start.';
   return '';
+}
+
+export function acceptsApplications(event, now = Date.now()) {
+  return !!event && event.open_to_vendors === true &&
+    ['published', 'active'].includes(event.status) &&
+    !['cancelled', 'canceled', 'ended', 'hidden', 'expired', 'draft', 'pending_payment'].includes(event.visibility_status) &&
+    Date.parse(event.endDateTime) > now;
 }

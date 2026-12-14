@@ -1,3 +1,5 @@
+import { canVendorCheckInToday } from "@/lib/vendorTiers";
+import { isVendorOwner } from "../../../base44/shared/vendorAccess.ts";
 import { useVendorPins, managePins, refreshVendorPins } from "@/lib/vendorPins";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,21 +55,24 @@ export default function MyTrucksSection({ vendorAccount: providedVendorAccount, 
   const pinUsageStatus = getVendorUsageLimitStatus({ account: vendorAccount, pins: [] });
   const max_pins = pinUsageStatus.allowed.pins;
 
-  const { data: pinData } = useVendorPins(vendorAccount?.id, currentUser?.id);
+  const { data: pinData, isLoading: loadingPins, isError: pinError, refetch: retryPins } = useVendorPins(vendorAccount?.id, currentUser?.id);
   const { pins = [], checkIns: allCheckIns = [] } = pinData || {};
 
   const { data: authorizedUsers = [] } = useQuery({
     queryKey: ["authorizedUsers", vendorAccount?.id],
     // Include accepted users as they also have active dashboard access
     queryFn: () => base44.entities.VendorAuthorizedUser.filter({ vendor_account_id: vendorAccount.id }),
-    enabled: hasVendorAccount,
+    enabled: hasVendorAccount && vendorTier !== "free",
   });
 
-  const activePins = pins.filter((p) => p.is_active === true);
+  const activePins = pins.filter((p) => p.is_active !== false);
   const livePinUsageStatus = getVendorUsageLimitStatus({ account: vendorAccount, pins });
   const canAddPin = hasVendorAccount && livePinUsageStatus.canAddPin;
-  const isOwner = currentUser?.id === vendorAccount?.owner_user_id || currentUser?.email === vendorAccount?.owner_user_id;
-  const canManagePins = isOwner || ["master", "super_master"].includes(currentUser?.role);
+  const canManagePins = isVendorOwner(vendorAccount, currentUser) || ["admin", "master", "super_master"].includes(currentUser?.role);
+  const isFree = vendorTier === "free";
+  const checkInBlock = vendorAccount?.vendor_profile_public === false
+    ? "Publish your business profile before dropping a pin."
+    : canVendorCheckInToday(vendorAccount, allCheckIns).reason;
 
   // Only accepted/active users have dashboard access
   const accessibleAuthorizedUsers = authorizedUsers.filter((u) => u.status === "active" || u.status === "accepted");
@@ -87,13 +92,6 @@ export default function MyTrucksSection({ vendorAccount: providedVendorAccount, 
     : activePins.filter((p) => (currentAuthorizedUser?.assigned_pin_ids || []).includes(p.id));
 
   const getAssignedUsers = (pinId) => accessibleAuthorizedUsers.filter((u) => u.assigned_pin_ids?.includes(pinId));
-  // Both owner and assigned authorized users can check in
-  const canCurrentUserCheckIn = (pinId) => canManagePins || (currentAuthorizedUser?.assigned_pin_ids || []).includes(pinId);
-
-  const syncCheckInToPublicMap = async (checkInId) => {
-    await base44.functions.invoke("syncPublicMapRecord", { recordType: "vendor_pin_checkin", recordId: checkInId });
-  };
-
   const getPinStatus = (pinId) => {
     const checkIns = allCheckIns.filter((c) => c.vendor_pin_id === pinId);
     if (checkIns.length === 0) return { status: "Offline", lastCheckIn: null };
@@ -105,22 +103,16 @@ export default function MyTrucksSection({ vendorAccount: providedVendorAccount, 
     return { status: "Offline", lastCheckIn: latest };
   };
 
-  const handlePause = async (checkIn) => {
-    await base44.entities.VendorPinCheckIn.update(checkIn.id, { status: "paused" });
-    await syncCheckInToPublicMap(checkIn.id);
-    queryClient.invalidateQueries({ queryKey: ["vendorPinCheckIns"] });
-  };
-
-  const handleResume = async (checkIn) => {
-    await base44.entities.VendorPinCheckIn.update(checkIn.id, { status: "live" });
-    await syncCheckInToPublicMap(checkIn.id);
-    queryClient.invalidateQueries({ queryKey: ["vendorPinCheckIns"] });
-  };
-
-  const handleTakeOffline = async (checkIn) => {
-    await base44.entities.VendorPinCheckIn.update(checkIn.id, { status: "ended" });
-    await syncCheckInToPublicMap(checkIn.id);
-    queryClient.invalidateQueries({ queryKey: ["vendorPinCheckIns"] });
+  const changeStatus = async (checkIn, action) => {
+    if (action === "ended" && isFree && !window.confirm("End this stop? You can’t start another one today. Choose Pause instead to resume later.")) return;
+    try {
+      await managePins(vendorAccount.id, action, { pinId: checkIn.vendor_pin_id, checkInId: checkIn.id });
+      toast.success({ paused: "Pin paused", live: "Pin resumed", ended: "Check-in ended" }[action]);
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      refreshVendorPins(queryClient);
+    }
   };
 
   const handleOpenAdd = () => {
@@ -171,50 +163,39 @@ export default function MyTrucksSection({ vendorAccount: providedVendorAccount, 
   };
 
   const handleSavePin = async () => {
-    if (!formData.pin_name.trim()) return toast.error("Truck/pin name is required");
+    if (!formData.pin_name.trim()) return toast.error("Enter a pin name.");
     setSaving(true);
-    if (editingPin) {
-      await base44.entities.VendorPin.update(editingPin.id, {
-        pin_name: formData.pin_name.trim(),
-        description: formData.description.trim(),
-        is_active: formData.is_active,
-        pin_logo_url: formData.pin_logo_url,
-        pin_icon_style: formData.pin_icon_style,
-        assigned_users: accessibleAuthorizedUsers.filter((u) => formData.assigned_users.includes(u.id)).map((u) => u.authorized_email),
+    try {
+      const { pin } = await managePins(vendorAccount.id, "savePin", {
+        pinId: editingPin?.id, values: { ...formData, pin_name: formData.pin_name.trim() },
       });
-      await syncPinAssignments(editingPin.id, formData.assigned_users);
-      toast.success("Truck profile updated!");
-    } else {
-      if (!canAddPin) {
-        setSaving(false);
-        return toast.error(`You've reached your limit of ${max_pins} truck pin(s).`);
-      }
-      const newPin = await base44.entities.VendorPin.create({
-        vendor_account_id: vendorAccount.id,
-        pin_name: formData.pin_name.trim(),
-        description: formData.description.trim(),
-        is_active: true,
-        pin_logo_url: formData.pin_logo_url,
-        pin_icon_style: formData.pin_icon_style,
-        assigned_users: accessibleAuthorizedUsers.filter((u) => formData.assigned_users.includes(u.id)).map((u) => u.authorized_email),
-      });
-      await syncPinAssignments(newPin.id, formData.assigned_users);
-      toast.success("Truck profile created!");
+      setShowAddForm(false);
+      if (!isFree) await syncPinAssignments(pin.id, formData.assigned_users);
+      toast.success(editingPin ? "Pin saved" : "Pin created");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      refreshVendorPins(queryClient);
+      queryClient.invalidateQueries({ queryKey: ["authorizedUsers"] });
+      onRefresh?.();
+      setSaving(false);
     }
-    queryClient.invalidateQueries({ queryKey: ["vendorPins"] });
-    queryClient.invalidateQueries({ queryKey: ["authorizedUsers"] });
-    onRefresh?.();
-    setShowAddForm(false);
-    setSaving(false);
   };
 
   const handleDeletePin = async (pinId) => {
-    if (!confirm("Delete this truck profile?")) return;
-    await base44.entities.VendorPin.update(pinId, { is_active: false });
-    queryClient.invalidateQueries({ queryKey: ["vendorPins"] });
-    toast.success("Truck profile deleted");
+    if (!confirm("Remove this truck profile?")) return;
+    try {
+      await managePins(vendorAccount.id, "savePin", { pinId, values: { is_active: false } });
+      toast.success("Truck profile removed");
+      refreshVendorPins(queryClient);
+      onRefresh?.();
+    } catch (error) {
+      toast.error(error.message);
+    }
   };
 
+  if (loadingPins) return <Loader2 className="w-6 h-6 animate-spin mx-auto" />;
+  if (pinError) return <Button onClick={() => retryPins()}>Could not load pins. Try again</Button>;
   if (!hasVendorAccount) {
     return <div className="bg-card rounded-2xl border px-5 py-10 text-center">{loadingVendorAccount ? <Loader2 className="w-6 h-6 animate-spin mx-auto" /> : <p className="text-sm text-muted-foreground">No vendor account found.</p>}</div>;
   }
@@ -229,7 +210,8 @@ export default function MyTrucksSection({ vendorAccount: providedVendorAccount, 
         {canManagePins && <Button size="sm" onClick={handleOpenAdd} disabled={!canAddPin} className="shrink-0 gap-1 rounded-full font-heading px-3"><Plus className="w-3.5 h-3.5" /> Add</Button>}
       </div>
 
-      {canManagePins && !canAddPin && <div className="bg-destructive/10 rounded-xl p-3 flex gap-2"><AlertCircle className="w-4 h-4 text-destructive shrink-0" /><p className="text-xs text-destructive/80">You've reached your limit of {max_pins} truck pin{max_pins > 1 ? "s" : ""} for {tierConfig.name} tier.</p></div>}
+      {isFree && <p className="text-sm text-slate-600">One pin. Check in once per day for up to four hours, Friday through Sunday (Pacific time).</p>}
+      {!isFree && canManagePins && !canAddPin && <div className="bg-destructive/10 rounded-xl p-3 flex gap-2"><AlertCircle className="w-4 h-4 text-destructive shrink-0" /><p className="text-xs text-destructive/80">You've reached your limit of {max_pins} truck pin{max_pins > 1 ? "s" : ""} for {tierConfig.name} tier.</p></div>}
 
       {visiblePins.length === 0 ? (
         <div className="bg-card rounded-2xl border px-4 py-8 text-center">
@@ -254,14 +236,14 @@ export default function MyTrucksSection({ vendorAccount: providedVendorAccount, 
                 {canManagePins && (
                   <div className="flex gap-0.5 shrink-0">
                     <Button size="icon" variant="ghost" onClick={() => setSelectedPinHistory(pin)} className="h-8 w-8"><History className="w-3.5 h-3.5" /></Button>
-                    <Button size="icon" variant="ghost" onClick={() => setSchedulingPin(pin)} title="Schedule" className="h-8 w-8"><CalendarClock className="w-3.5 h-3.5" /></Button>
+                    {!isFree && <Button size="icon" variant="ghost" onClick={() => setSchedulingPin(pin)} title="Schedule" className="h-8 w-8"><CalendarClock className="w-3.5 h-3.5" /></Button>}
                     <Button size="icon" variant="ghost" onClick={() => handleOpenEdit(pin)} className="h-8 w-8"><Edit2 className="w-3.5 h-3.5" /></Button>
                     <Button size="icon" variant="ghost" onClick={() => handleDeletePin(pin.id)} className="h-8 w-8"><Trash2 className="w-3.5 h-3.5" /></Button>
                   </div>
                 )}
               </div>
               {/* Schedule summary pill — show to anyone */}
-              {pin.scheduled_date && pin.schedule_status === "scheduled" && (
+              {!isFree && pin.scheduled_date && pin.schedule_status === "scheduled" && (
                 <button onClick={() => canManagePins && setSchedulingPin(pin)} className={`w-full text-left rounded-xl border border-blue-100 bg-blue-50 px-3 py-1.5 text-[11px] text-blue-700 flex items-center gap-1.5 ${canManagePins ? "hover:bg-blue-100 transition-colors" : ""}`}>
                   <CalendarClock className="w-3 h-3 shrink-0" />
                   <span className="truncate">
@@ -269,15 +251,16 @@ export default function MyTrucksSection({ vendorAccount: providedVendorAccount, 
                   </span>
                 </button>
               )}
-              <Button size="sm" onClick={() => navigate(`/VendorPinPreview?pinId=${pin.id}&accountId=${vendorAccount.id}`)} className="w-full h-9 rounded-xl gap-1.5 text-xs"><MapPin className="w-3.5 h-3.5" />{status === "Live Now" || status === "Paused" ? "Update Pin" : "Drop Pin"}</Button>
-              {(status === "Live Now" || status === "Paused") && <div className="flex gap-1.5">{status === "Live Now" ? <Button size="sm" variant="outline" onClick={() => handlePause(lastCheckIn)} className="h-8 flex-1 rounded-xl text-xs"><PauseCircle className="w-3.5 h-3.5" /> Pause</Button> : <Button size="sm" variant="outline" onClick={() => handleResume(lastCheckIn)} className="h-8 flex-1 rounded-xl text-xs"><PlayCircle className="w-3.5 h-3.5" /> Resume</Button>}<Button size="sm" variant="outline" onClick={() => handleTakeOffline(lastCheckIn)} className="h-8 flex-1 rounded-xl text-xs"><XCircle className="w-3.5 h-3.5" /> Offline</Button></div>}
+              {checkInBlock && !["Live Now", "Paused"].includes(status) && <p className="text-xs text-muted-foreground">{checkInBlock}</p>}
+              <Button size="sm" disabled={!!checkInBlock && !["Live Now", "Paused"].includes(status)} onClick={() => navigate(`/VendorPinPreview?pinId=${pin.id}&accountId=${vendorAccount.id}`)} className="w-full h-9 rounded-xl gap-1.5 text-xs"><MapPin className="w-3.5 h-3.5" />{status === "Live Now" || status === "Paused" ? "Update Pin" : "Drop Pin"}</Button>
+              {(status === "Live Now" || status === "Paused") && <div className="flex gap-1.5">{status === "Live Now" ? <Button size="sm" variant="outline" onClick={() => changeStatus(lastCheckIn, "paused")} className="h-8 flex-1 rounded-xl text-xs"><PauseCircle className="w-3.5 h-3.5" /> Pause</Button> : <Button size="sm" variant="outline" onClick={() => changeStatus(lastCheckIn, "live")} className="h-8 flex-1 rounded-xl text-xs"><PlayCircle className="w-3.5 h-3.5" /> Resume</Button>}<Button size="sm" variant="outline" onClick={() => changeStatus(lastCheckIn, "ended")} className="h-8 flex-1 rounded-xl text-xs"><XCircle className="w-3.5 h-3.5" /> End stop</Button></div>}
               {canManagePins && assignedUsers.length > 0 && <p className="text-[11px] text-muted-foreground truncate">Assigned: {assignedUsers.map((u) => u.authorized_email).join(", ")}</p>}
             </div>;
           })}
         </div>
       )}
 
-      <Dialog open={showAddForm} onOpenChange={setShowAddForm}><DialogContent className="rounded-2xl max-w-md"><DialogHeader><DialogTitle>{editingPin ? "Edit Truck Profile" : "Create Truck Profile"}</DialogTitle></DialogHeader><div className="space-y-4"><Input value={formData.pin_name} onChange={(e) => setFormData({ ...formData, pin_name: e.target.value })} placeholder="Truck/Pin name" />{!formData.pin_logo_url && <Input type="file" accept="image/png,image/jpeg,image/jpg,image/webp" onChange={handleLogoUpload} disabled={logoUploading} />}{logoUploading && <p className="text-xs text-muted-foreground">Uploading edited photo...</p>}{formData.pin_logo_url && <div className="relative w-fit"><img src={formData.pin_logo_url} alt="Truck logo preview" className="h-16 w-16 rounded-xl object-contain border bg-white p-1" /><button type="button" onClick={() => setFormData({ ...formData, pin_logo_url: "" })} className="absolute -right-2 -top-2 h-6 w-6 rounded-full bg-red-600 text-white text-xs font-bold shadow-md hover:bg-red-700">×</button></div>}<Textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Description" /><div className="rounded-2xl border p-3 space-y-2"><p className="text-sm font-semibold">Assigned authorized users</p>{accessibleAuthorizedUsers.length ? accessibleAuthorizedUsers.map((authorizedUser) => <label key={authorizedUser.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={formData.assigned_users.includes(authorizedUser.id)} onChange={(e) => setFormData({ ...formData, assigned_users: e.target.checked ? [...formData.assigned_users, authorizedUser.id] : formData.assigned_users.filter((id) => id !== authorizedUser.id) })} />{authorizedUser.first_name || authorizedUser.last_name ? `${authorizedUser.first_name || ""} ${authorizedUser.last_name || ""}`.trim() : authorizedUser.authorized_email}<span className="text-xs text-muted-foreground">{authorizedUser.authorized_email}</span></label>) : <p className="text-xs text-muted-foreground">Add authorized users before assigning them to this truck.</p>}</div><div className="flex items-center justify-between"><span className="text-sm">Active</span><Switch checked={formData.is_active} onCheckedChange={(checked) => setFormData({ ...formData, is_active: checked })} /></div><Button onClick={handleSavePin} disabled={saving} className="w-full">{saving ? "Saving..." : "Save"}</Button></div></DialogContent></Dialog>
+      <Dialog open={showAddForm} onOpenChange={setShowAddForm}><DialogContent className="rounded-2xl max-w-md"><DialogHeader><DialogTitle>{editingPin ? "Edit Truck Profile" : "Create Truck Profile"}</DialogTitle></DialogHeader><div className="space-y-4"><Input value={formData.pin_name} onChange={(e) => setFormData({ ...formData, pin_name: e.target.value })} placeholder="Truck/Pin name" />{!formData.pin_logo_url && <Input type="file" accept="image/png,image/jpeg,image/jpg,image/webp" onChange={handleLogoUpload} disabled={logoUploading} />}{logoUploading && <p className="text-xs text-muted-foreground">Uploading edited photo...</p>}{formData.pin_logo_url && <div className="relative w-fit"><img src={formData.pin_logo_url} alt="Truck logo preview" className="h-16 w-16 rounded-xl object-contain border bg-white p-1" /><button type="button" onClick={() => setFormData({ ...formData, pin_logo_url: "" })} className="absolute -right-2 -top-2 h-6 w-6 rounded-full bg-red-600 text-white text-xs font-bold shadow-md hover:bg-red-700">×</button></div>}<Textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Description" />{!isFree && <div className="rounded-2xl border p-3 space-y-2"><p className="text-sm font-semibold">Assigned authorized users</p>{accessibleAuthorizedUsers.length ? accessibleAuthorizedUsers.map((authorizedUser) => <label key={authorizedUser.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={formData.assigned_users.includes(authorizedUser.id)} onChange={(e) => setFormData({ ...formData, assigned_users: e.target.checked ? [...formData.assigned_users, authorizedUser.id] : formData.assigned_users.filter((id) => id !== authorizedUser.id) })} />{authorizedUser.first_name || authorizedUser.last_name ? `${authorizedUser.first_name || ""} ${authorizedUser.last_name || ""}`.trim() : authorizedUser.authorized_email}<span className="text-xs text-muted-foreground">{authorizedUser.authorized_email}</span></label>) : <p className="text-xs text-muted-foreground">Add authorized users before assigning them to this truck.</p>}</div>}{editingPin && <div className="flex items-center justify-between"><span className="text-sm">Active</span><Switch checked={formData.is_active} onCheckedChange={(checked) => setFormData({ ...formData, is_active: checked })} /></div>}<Button onClick={handleSavePin} disabled={saving} className="w-full">{saving ? "Saving..." : "Save"}</Button></div></DialogContent></Dialog>
       <TruckLogoEditor imageUrl={logoEditorUrl} open={!!logoEditorUrl} onClose={() => setLogoEditorUrl("")} onApply={handleEditedLogoUpload} />
       {schedulingPin && (
         <VendorPinScheduleDrawer

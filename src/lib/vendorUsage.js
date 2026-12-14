@@ -34,7 +34,7 @@ export function getVendorTierUsage({ account, events = [], pins = [], users = []
     isVendorUsageEventActive(event, monthDate)
   );
 
-  const activePins = (pins || []).filter((pin) => pin.is_active === true);
+  const activePins = (pins || []).filter((pin) => pin.is_active !== false);
   // Count users with active OR accepted status — both grant dashboard access.
   const activeUsers = (users || []).filter((user) => user.status === "active" || user.status === "accepted");
 

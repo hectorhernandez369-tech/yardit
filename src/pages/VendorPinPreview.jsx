@@ -3,7 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { MapContainer, Marker, Circle, useMapEvents } from "react-leaflet";
 import VendorEventMapboxTileLayer from "@/components/vendor/events/VendorEventMapboxTileLayer";
 import L from "leaflet";
-import { base44 } from "@/api/base44Client";
+import { managePins, refreshVendorPins } from "@/lib/vendorPins";
+import { useQueryClient } from "@tanstack/react-query";
+import { checkInError } from "../../base44/shared/vendorAccess.ts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -95,7 +97,9 @@ export default function VendorPinPreview() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [user, setUser] = useState(null);
+  const client = useQueryClient();
+  const [blocked, setBlocked] = useState("");
+  const [stops, setStops] = useState([]);
   const [pin, setPin] = useState(null);
   const [account, setAccount] = useState(null);
   const [latestCheckIn, setLatestCheckIn] = useState(null);
@@ -113,20 +117,26 @@ export default function VendorPinPreview() {
 
 
   useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setBlocked("");
+    setGpsLocation(null);
+    setPinLocation(null);
     const loadData = async () => {
-      const currentUser = await base44.auth.me();
-      const [pins, accounts, checkIns] = await Promise.all([
-        base44.entities.VendorPin.filter({ id: pinId }),
-        base44.entities.VendorAccount.filter({ id: accountId }),
-        base44.entities.VendorPinCheckIn.filter({ vendor_pin_id: pinId }, "-created_date"),
-      ]);
-      const requested = checkInId && checkIns.find((item) => item.id === checkInId);
-      const activeCheckIn = isCurrentCheckIn(requested) ? requested : checkIns.find(isCurrentCheckIn);
-
-      setUser(currentUser);
-      setPin(pins[0] || null);
-      setIconStyle(pins[0]?.pin_icon_style || "default");
-      setAccount(accounts[0] || null);
+      const { pins, account: profile, checkIns } = await managePins(accountId, "list");
+      if (cancelled) return;
+      const selected = pins.find(p => p.id === pinId && p.is_active !== false);
+      if (!selected) throw new Error("This pin is unavailable.");
+      if (!profile?.vendor_profile_public) throw new Error("Publish your business profile before dropping a pin.");
+      const activeCheckIn = checkIns.find(item => item.vendor_pin_id === pinId && isCurrentCheckIn(item));
+      if (checkInId && activeCheckIn?.id !== checkInId) throw new Error("This stop has ended or changed.");
+      const now = Date.now();
+      const problem = checkInError(profile.vendor_tier || "free", checkIns, now, now, now + 1, !!activeCheckIn);
+      if (problem) throw new Error(problem);
+      setStops(checkIns);
+      setPin(selected);
+      setIconStyle(["free", "starter"].includes(profile.vendor_tier || "free") ? "default" : selected.pin_icon_style || "default");
+      setAccount(profile);
       setLatestCheckIn(activeCheckIn || null);
       const savedDisplay = activeCheckIn?.checkin_display_address || "";
       const savedGeo = activeCheckIn?.checkin_geocoded_address || activeCheckIn?.suggested_address || "";
@@ -135,6 +145,7 @@ export default function VendorPinPreview() {
       setDisplayAddressEdited(!!savedDisplay);
 
       if (typeof activeCheckIn?.checkin_latitude === "number" && typeof activeCheckIn?.checkin_longitude === "number") {
+        setGpsLocation({ lat: activeCheckIn.checkin_latitude, lng: activeCheckIn.checkin_longitude });
         setPinLocation({ lat: activeCheckIn.checkin_latitude, lng: activeCheckIn.checkin_longitude });
       }
 
@@ -152,7 +163,12 @@ export default function VendorPinPreview() {
       setLoading(false);
     };
 
-    loadData();
+    loadData().catch(error => {
+      if (cancelled) return;
+      setBlocked(error.message);
+      setLoading(false);
+    });
+    return () => { cancelled = true; };
   }, [pinId, accountId, checkInId]);
 
   const reverseGeocode = async (lat, lng) => {
@@ -213,10 +229,14 @@ export default function VendorPinPreview() {
   };
 
   useEffect(() => {
-    handleCurrentLocation();
-  }, []);
+    if (!loading && !blocked && !latestCheckIn && account) handleCurrentLocation();
+  }, [loading, blocked, latestCheckIn, account]);
 
+  const tier = account?.vendor_tier || "free";
+  const isFree = tier === "free";
+  const originalStart = Date.parse(latestCheckIn?.checkin_start_time);
   const endDate = useMemo(() => {
+    if (selectedHours === "custom" && !customEndTime) return new Date(NaN);
     if (selectedHours === "custom" && customEndTime) {
       const [hours, minutes] = customEndTime.split(":").map(Number);
       const end = new Date();
@@ -225,8 +245,13 @@ export default function VendorPinPreview() {
       return end;
     }
 
-    return new Date(Date.now() + selectedHours * 60 * 60 * 1000);
-  }, [selectedHours, customEndTime]);
+    return new Date((isFree && latestCheckIn ? originalStart : Date.now()) + selectedHours * 60 * 60 * 1000);
+  }, [selectedHours, customEndTime, latestCheckIn, originalStart, isFree]);
+
+  const now = Date.now();
+  const validation = latestCheckIn && !isCurrentCheckIn(latestCheckIn)
+    ? "This check-in expired. Go back to your dashboard."
+    : checkInError(tier, stops, now, latestCheckIn ? originalStart : now, endDate.getTime(), !!latestCheckIn);
 
   const endTime = useMemo(() => endDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), [endDate]);
 
@@ -250,7 +275,8 @@ export default function VendorPinPreview() {
 
   const startCheckIn = async () => {
     if (!pinLocation || !account || !pin) return toast.error("Set your pin location first.");
-    const liveExisting = isCurrentCheckIn(latestCheckIn);
+    if (validation) return toast.error(validation);
+    const liveExisting = Boolean(latestCheckIn);
     if (liveExisting && getDistanceMeters(pinLocation, {
       lat: latestCheckIn.checkin_latitude, lng: latestCheckIn.checkin_longitude,
     }) > MAX_DISTANCE_METERS) {
@@ -260,35 +286,23 @@ export default function VendorPinPreview() {
       return;
     }
     setSaving(true);
-    const start = liveExisting && latestCheckIn.checkin_start_time ? new Date(latestCheckIn.checkin_start_time) : new Date();
-    const end = endDate;
     const payload = {
-      vendor_pin_id: pin.id,
-      vendor_account_id: account.id,
-      checked_in_by_email: user?.email || "",
       checkin_latitude: pinLocation.lat,
       checkin_longitude: pinLocation.lng,
-      checkin_geocoded_address: suggestedAddress,
       checkin_display_address: displayAddress.trim() || suggestedAddress,
-      checkin_start_time: start.toISOString(),
-      checkin_end_time: end.toISOString(),
+      checkin_end_time: endDate.toISOString(),
       pin_animation: previewAnimation,
-      status: "live",
     };
 
     try {
-      if (pin.pin_icon_style !== iconStyle) {
-        await base44.entities.VendorPin.update(pin.id, { pin_icon_style: iconStyle });
-      }
-      const saved = liveExisting
-        ? await base44.entities.VendorPinCheckIn.update(latestCheckIn.id, payload)
-        : await base44.entities.VendorPinCheckIn.create(payload);
-      setLatestCheckIn(saved);
-      await base44.functions.invoke("syncPublicMapRecord", { recordType: "vendor_pin_checkin", recordId: saved.id });
+      await managePins(account.id, liveExisting ? "edit" : "start", {
+        pinId: pin.id, checkInId: latestCheckIn?.id, iconStyle, values: payload,
+      });
+      refreshVendorPins(client);
       toast.success(liveExisting ? "Pin updated" : "Pin location is live");
-      navigate("/VendorDashboard");
-    } catch {
-      toast.error("Couldn’t finish updating your pin. Please try again.");
+      navigate("/VendorDashboard?tab=pins&account=" + account.id, { replace: true });
+    } catch (error) {
+      toast.error(error.message);
     } finally {
       setSaving(false);
     }
@@ -298,6 +312,13 @@ export default function VendorPinPreview() {
     return <div className="min-h-screen flex items-center justify-center bg-[#FBFAF7]"><Loader2 className="h-8 w-8 animate-spin text-[#5DADA5]" /></div>;
   }
 
+  if (blocked) return (
+    <div className="mx-auto max-w-md space-y-4 p-6">
+      <p role="alert">{blocked}</p>
+      <Button onClick={() => navigate("/VendorDashboard?tab=pins&account=" + encodeURIComponent(accountId || ""))}>Back to pins</Button>
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-[#FBFAF7] p-4 sm:p-6">
       <div className="max-w-5xl mx-auto space-y-4">
@@ -306,7 +327,7 @@ export default function VendorPinPreview() {
         <Card className="rounded-3xl overflow-hidden">
           <CardHeader className="bg-[#5DADA5] text-white">
             <CardTitle className="flex items-center gap-2"><MapPin className="h-5 w-5" /> Preview Pin: {pin?.pin_name || "Truck Pin"}</CardTitle>
-            <p className="text-sm text-white/80">Move the pin within 350 feet of your GPS location, then choose how long it should stay live.</p>
+            <p className="text-sm text-white/80">Move the pin within 350 feet of {latestCheckIn ? "the saved stop" : "your GPS location"}, then choose a closing time.</p>
           </CardHeader>
           <CardContent className="p-0">
             <div className="h-[420px] bg-slate-100">
@@ -353,8 +374,8 @@ export default function VendorPinPreview() {
                 <p className="text-xs text-slate-500">This is what customers will see. Directions still use the map pin.</p>
               </div>
             </div>
-            <p className="text-xs text-muted-foreground">Current adjustment from GPS: {distanceFeet} ft / 350 ft max.</p>
-            <div className="rounded-2xl border p-4 space-y-3">
+            <p className="text-xs text-muted-foreground">Pin adjustment: {distanceFeet} ft / 350 ft max.</p>
+            {!["free", "starter"].includes(tier) && <div className="rounded-2xl border p-4 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-[#2C4F4E]">Use truck logo as map icon</p>
@@ -363,8 +384,8 @@ export default function VendorPinPreview() {
                 <Switch checked={iconStyle === "truck_logo"} disabled={!canUseTruckLogoIcon} onCheckedChange={(checked) => setIconStyle(checked ? "truck_logo" : "default")} />
               </div>
               {!canUseTruckLogoIcon && <p className="text-xs text-muted-foreground">Upload a truck logo first to use this option.</p>}
-            </div>
-            <div className={`rounded-2xl border p-4 space-y-3 ${!isGrowthPlan ? "bg-slate-100 opacity-70" : ""}`}>
+            </div>}
+            {!isFree && <div className={`rounded-2xl border p-4 space-y-3 ${!isGrowthPlan ? "bg-slate-100 opacity-70" : ""}`}>
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-[#2C4F4E]">Animate icon</p>
@@ -382,16 +403,16 @@ export default function VendorPinPreview() {
                   <Button type="button" variant={selectedAnimation === "bounce" ? "default" : "outline"} onClick={() => setSelectedAnimation("bounce")} className="rounded-xl">Bouncing icon</Button>
                 </div>
               )}
-            </div>
+            </div>}
           </CardContent></Card>
 
           <Card className="rounded-3xl"><CardContent className="p-5 space-y-4">
             <div>
               <p className="text-sm font-semibold text-[#2C4F4E]">Time slot</p>
-              <p className="text-xs text-muted-foreground">Live until about {endTime}</p>
+              <p className="text-xs text-muted-foreground">{validation ? "Select a valid closing time." : "Closes at " + endTime}</p>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              {TIME_SLOTS.map((slot) => (
+              {TIME_SLOTS.filter(slot => !isFree || (slot.hours <= 4 && (!latestCheckIn || originalStart + slot.hours * 3600000 > now))).map((slot) => (
                 <Button key={slot.hours} type="button" variant={selectedHours === slot.hours ? "default" : "outline"} onClick={() => setSelectedHours(slot.hours)} className="rounded-xl">
                   {slot.label}
                 </Button>
@@ -414,7 +435,10 @@ export default function VendorPinPreview() {
             {selectedHours === "custom" && (
               <Input type="time" value={customEndTime} onChange={(e) => setCustomEndTime(e.target.value)} className="rounded-xl" />
             )}
-            <Button onClick={startCheckIn} disabled={saving || !pinLocation} className="w-full rounded-xl bg-[#F4A849] hover:bg-[#E39635] text-[#2C4F4E]">
+            {isFree && <p className="text-sm text-slate-600">One stop per day. The four-hour limit includes pauses and starts at your original check-in.</p>}
+            <p className="text-xs text-slate-600">Customers will see this pin’s exact location and the public display address while you’re live.</p>
+            {validation && <p role="alert" className="text-sm text-red-700">{validation}</p>}
+            <Button onClick={startCheckIn} disabled={saving || !pinLocation || !!validation || reverseGeocoding} className="w-full rounded-xl bg-[#F4A849] hover:bg-[#E39635] text-[#2C4F4E]">
               {saving ? (isCurrentCheckIn(latestCheckIn) ? "Updating..." : "Going live...") : (isCurrentCheckIn(latestCheckIn) ? "Update Now" : "Confirm Live Pin")}
             </Button>
           </CardContent></Card>

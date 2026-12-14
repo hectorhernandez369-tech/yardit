@@ -1,3 +1,4 @@
+import { isFreeVendor, isVendorOwner } from '../../shared/vendorAccess.ts';
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.57";
 import Stripe from "npm:stripe@18.5.0";
 
@@ -63,6 +64,14 @@ Deno.serve(async (req) => {
       ready();
       const name = body.checkout_function;
       if (!ALLOWED.has(name) || (body.payload?.action && body.payload.action !== "create")) return response({ error: "Unsupported checkout." }, 400);
+      if (name === "createVendorSubscriptionCheckout" || name === "createVendorEventPromotionCheckout") {
+        const id = body.payload?.vendor_account_id;
+        if (!id || typeof id !== "string") return response({ error: "Choose a vendor account." }, 400);
+        const [account] = await base44.asServiceRole.entities.VendorAccount.filter({ id });
+        if (!isVendorOwner(account, user) || account.is_active === false || isFreeVendor(account)) {
+          return response({ error: "Vendor checkout is unavailable for this account." }, 403);
+        }
+      }
       const pending = (await records.filter({ user_id: user.id, status: "pending" }))[0];
       if (pending?.session_id) return response({ error: "Finish or cancel your existing checkout first.", handoff_id: pending.id }, 409);
       const value = token();

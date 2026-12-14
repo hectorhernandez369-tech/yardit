@@ -1,3 +1,4 @@
+import { isFreeVendor, isVendorOwner } from '../../shared/vendorAccess.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 import Stripe from 'npm:stripe@18.5.0';
 import { getDemoAuthorization, hasDemoBypassRequest } from '../../shared/demoMode.ts';
@@ -60,10 +61,13 @@ Deno.serve(async (req) => {
     const accounts = await base44.asServiceRole.entities.VendorAccount.filter({ id: vendorAccountId });
     const account = accounts?.[0];
     if (!account) return Response.json({ error: 'Vendor account not found' }, { status: 404 });
-    if (account.owner_user_id !== user.id && account.owner_email !== user.email && !demoAuthorization.isAuthorizedAdmin) {
+    if (!isVendorOwner(account, user) && !demoAuthorization.isAuthorizedAdmin) {
       return Response.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    if (account.is_active === false || isFreeVendor(account)) {
+      return Response.json({ error: 'Paid vendor features are unavailable during free testing.' }, { status: 403 });
+    }
     if (action === 'demo_skip_subscription') {
       if (!demoAuthorization.canUseDemoMode) {
         return Response.json({ error: 'Demo payment skipping is only available to authorized admins while Demo Mode is enabled.' }, { status: 403 });
@@ -85,7 +89,7 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'Demo payment skipping is only available to authorized admins while Demo Mode is enabled.' }, { status: 403 });
     }
 
-    const customerId = body?.customer_id || account.stripe_customer_id || (await stripe.customers.create({
+    const customerId = account.stripe_customer_id || (await stripe.customers.create({
       email: account.owner_email || user.email,
       name: account.business_name || user.full_name || undefined,
       metadata: {

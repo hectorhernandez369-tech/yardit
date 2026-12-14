@@ -3,7 +3,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Edit, MapPin, Pause, Square } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { useQueryClient } from "@tanstack/react-query";
+import { managePins, refreshVendorPins } from "@/lib/vendorPins";
 import { toast } from "sonner";
 import VendorPinShareButton from "@/components/map/VendorPinShareButton";
 import { formatVendorStopHours } from "@/lib/vendorStopShare";
@@ -14,11 +15,17 @@ export default function VendorActivePinPreview({ account, pins, checkIns }) {
   const pinName = (id) => pins.find((pin) => pin.id === id)?.pin_name || "Vendor Pin";
   const pinAccountId = (id) => pins.find((pin) => pin.id === id)?.vendor_account_id || "";
 
+  const client = useQueryClient();
   const updateCheckInStatus = async (item, status) => {
-    await base44.entities.VendorPinCheckIn.update(item.id, { status });
-    await base44.functions.invoke("syncPublicMapRecord", { recordType: "vendor_pin_checkin", recordId: item.id });
-    toast.success(status === "paused" ? "Pin paused" : "Pin ended");
-    window.location.reload();
+    if (status === "ended" && account.vendor_tier === "free" && !window.confirm("End your stop? You can’t start another one today.")) return;
+    try {
+      await managePins(account.id, status, { pinId: item.vendor_pin_id, checkInId: item.id });
+      toast.success(status === "paused" ? "Pin paused" : "Pin ended");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      refreshVendorPins(client);
+    }
   };
 
   const editPin = (item) => {

@@ -1,3 +1,4 @@
+import { isFreeVendor, isVendorOwner } from '../../shared/vendorAccess.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
 
 Deno.serve(async (req) => {
@@ -17,6 +18,11 @@ Deno.serve(async (req) => {
       return Response.json({ error: 'Missing required fields.' }, { status: 400 });
     }
 
+    const [account] = await base44.asServiceRole.entities.VendorAccount.filter({ id: vendor_account_id });
+    if (!isVendorOwner(account, user)) return Response.json({ error: 'Forbidden' }, { status: 403 });
+    if (account.is_active === false || isFreeVendor(account)) {
+      return Response.json({ error: 'Paid vendor features are unavailable during free testing.' }, { status: 403 });
+    }
     // Fetch promo to compute benefits_expire_at if not passed
     const promoCodes = await base44.asServiceRole.entities.VendorPromoCode.filter({ id: promo_code_id });
     const promoCode = promoCodes?.[0];

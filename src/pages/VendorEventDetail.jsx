@@ -1,3 +1,4 @@
+import { acceptsApplications, isFreeVendor } from "../../base44/shared/vendorAccess.ts";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -147,7 +148,8 @@ export default function VendorEventDetail() {
   const alreadyAttending = vendorAccount ? attendeeVendorIds.includes(vendorAccount.id) : false;
   const blockedStatuses = ["invited", "accepted", "pending_setup", "pending_payment", "approved", "declined"];
   const hasExistingVendorStatus = alreadyAttending || !!requestRecord || (inviteRecord && blockedStatuses.includes(inviteRecord.status));
-  const canRequest = authChecked && !!vendorAccount && event?.open_to_vendors && !isFull && !hasExistingVendorStatus;
+  const canRequest = authChecked && !!vendorAccount && !isFreeVendor(vendorAccount) && vendorAccount.vendor_profile_public !== false &&
+    acceptsApplications(event) && isPublishedVendorEvent(event) && !isFull && !hasExistingVendorStatus;
   const organizerAccount = vendorById[event?.organizer_business_id];
   const publicContact = getPublicContactInfo({ account: organizerAccount, event });
   const isFlyerPdf = event?.flyer_url?.toLowerCase?.().includes(".pdf");
@@ -219,7 +221,7 @@ export default function VendorEventDetail() {
       return;
     }
 
-    if (!event?.open_to_vendors) {
+    if (!canRequest) {
       toast.error("This event is not currently accepting vendor requests.");
       return;
     }
@@ -340,7 +342,7 @@ export default function VendorEventDetail() {
               {eligibleVendorAccounts.length > 1 && <div className="space-y-2"><label className="text-sm font-bold text-[#2C4F4E]">Requesting as</label><Select value={vendorAccountId} onValueChange={setVendorAccountId}><SelectTrigger><SelectValue placeholder="Select vendor business" /></SelectTrigger><SelectContent>{eligibleVendorAccounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.business_name}</SelectItem>)}</SelectContent></Select></div>}
               {vendorAccount && <div className="flex items-center gap-3 rounded-xl border p-3">{vendorAccount.business_logo && <img src={vendorAccount.business_logo} alt="" className="h-10 w-10 rounded-lg object-cover shrink-0" />}<div className="min-w-0"><p className="text-xs text-slate-500">Applying as</p><p className="font-bold break-words">{vendorAccount.business_name}</p></div></div>}
               {event.open_to_vendors && canRequest && <div className="space-y-3">{event.vendor_space_options?.length > 0 && <Select value={spaceOption} onValueChange={setSpaceOption}><SelectTrigger><SelectValue placeholder="Select space" /></SelectTrigger><SelectContent>{event.vendor_space_options.map((option) => <SelectItem key={option.label} value={option.label}>{option.label}{option.width && option.depth ? ` — ${option.width} x ${option.depth}` : ""} — {option.price}</SelectItem>)}</SelectContent></Select>}<Textarea placeholder="Message to organizer" value={message} onChange={(e) => setMessage(e.target.value)} /></div>}
-              {vendorAccount && event.open_to_vendors && !hasExistingVendorStatus && !isFull && <Button onClick={requestToJoin} className="w-full bg-[#F4A849] text-[#2C4F4E] hover:bg-[#E39635]"><Store className="h-4 w-4" /> Request to Join Event</Button>}
+              {canRequest && <Button onClick={requestToJoin} className="w-full bg-[#F4A849] text-[#2C4F4E] hover:bg-[#E39635]"><Store className="h-4 w-4" /> Request to Join Event</Button>}
             </CardContent></Card>
           </aside>
         </div>

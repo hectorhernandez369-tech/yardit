@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { managePins } from "@/lib/vendorPins";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -61,7 +61,8 @@ export default function VendorPinScheduleDrawer({ open, onOpenChange, pin, user,
       return;
     }
     setSaving(true);
-    await base44.entities.VendorPin.update(pin.id, {
+    try {
+      await managePins(pin.vendor_account_id, "schedule", { pinId: pin.id, values: {
       scheduled_date: form.scheduled_date || null,
       scheduled_start_time: form.scheduled_start_time || null,
       scheduled_end_time: form.scheduled_end_time || null,
@@ -73,8 +74,12 @@ export default function VendorPinScheduleDrawer({ open, onOpenChange, pin, user,
       schedule_notes: form.schedule_notes,
       scheduled_by_user_id: user?.id || "",
       scheduled_by_name: user?.full_name || user?.email || "",
-    });
-    setSaving(false);
+      } });
+    } catch (error) {
+      return toast.error(error.message);
+    } finally {
+      setSaving(false);
+    }
     toast.success("Schedule saved.");
     onSaved?.();
     onOpenChange(false);
@@ -82,7 +87,8 @@ export default function VendorPinScheduleDrawer({ open, onOpenChange, pin, user,
 
   const handleClear = async () => {
     setSaving(true);
-    await base44.entities.VendorPin.update(pin.id, {
+    try {
+      await managePins(pin.vendor_account_id, "schedule", { pinId: pin.id, values: {
       scheduled_date: null,
       scheduled_start_time: null,
       scheduled_end_time: null,
@@ -94,8 +100,12 @@ export default function VendorPinScheduleDrawer({ open, onOpenChange, pin, user,
       schedule_notes: null,
       scheduled_by_user_id: null,
       scheduled_by_name: null,
-    });
-    setSaving(false);
+      } });
+    } catch (error) {
+      return toast.error(error.message);
+    } finally {
+      setSaving(false);
+    }
     toast.success("Schedule cleared.");
     onSaved?.();
     onOpenChange(false);

@@ -38,7 +38,7 @@ export default function VendorBusinessPage({ account, pins, checkIns, updates, o
     if (detailsCard) {
       detailsCard.scrollIntoView({ behavior: "smooth", block: "center" });
       const expandButton = detailsCard.querySelector("button[type='button']");
-      if (expandButton) expandButton.click();
+      if (expandButton?.getAttribute("aria-expanded") === "false") expandButton.click();
     }
   };
 
@@ -66,10 +66,13 @@ export default function VendorBusinessPage({ account, pins, checkIns, updates, o
       </div>
 
       <div className="space-y-2 sm:space-y-5 min-w-0">
+        {account.vendor_profile_public === false && <VendorDetailsForm account={account} onRefresh={onRefresh} />}
         <VendorActivePinPreview account={account} pins={pins} checkIns={checkIns} />
         <VendorPhotoGallery account={account} onRefresh={onRefresh} />
-        <VendorUpdatesPanel account={account} updates={updates} onRefresh={onRefresh} />
-        <VendorDetailsForm account={account} onRefresh={onRefresh} />
+        {account.vendor_profile_public !== false && <>
+          <VendorUpdatesPanel account={account} updates={updates} onRefresh={onRefresh} />
+          <VendorDetailsForm account={account} onRefresh={onRefresh} />
+        </>}
       </div>
     </div>
   );

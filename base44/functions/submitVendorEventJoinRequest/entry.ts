@@ -1,3 +1,4 @@
+import { acceptsApplications, isFreeVendor, isVendorOwner } from "../../shared/vendorAccess.ts";
 import { createClientFromRequest } from "npm:@base44/sdk@0.8.31";
 
 const blockedInviteStatuses = new Set([
@@ -36,8 +37,7 @@ Deno.serve(async (req) => {
     if (!event) return Response.json({ error: "Event not found." }, { status: 404 });
     if (!account) return Response.json({ error: "Vendor account not found." }, { status: 404 });
 
-    const userEmail = String(user.email || "").toLowerCase();
-    const ownsAccount = account.owner_user_id === user.id || String(account.owner_email || "").toLowerCase() === userEmail || account.user_id === user.id;
+    const ownsAccount = isVendorOwner(account, user) || account.user_id === user.id;
 
     if (!ownsAccount) {
       return Response.json({ error: "You do not have permission to use this vendor account." }, { status: 403 });
@@ -47,7 +47,10 @@ Deno.serve(async (req) => {
       return Response.json({ error: "This vendor account is inactive." }, { status: 400 });
     }
 
-    if (event.open_to_vendors !== true) {
+    if (isFreeVendor(account) || account.vendor_profile_public === false) {
+      return Response.json({ error: "Event requests are unavailable for this account." }, { status: 403 });
+    }
+    if (!acceptsApplications(event)) {
       return Response.json({ error: "This event is not accepting vendor requests." }, { status: 400 });
     }
 

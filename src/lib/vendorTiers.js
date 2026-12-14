@@ -1,3 +1,4 @@
+import { checkInError } from "../../base44/shared/vendorAccess.ts";
 export const VENDOR_TIERS = {
   free: {
     label: "Free Vendor",
@@ -156,22 +157,9 @@ export function getVendorEventAllowance(tierKey) {
 }
 
 export function canVendorCheckInToday(account, checkIns, now = new Date()) {
-  const tier = getVendorTierConfig(account?.vendor_tier);
-  const day = now.getDay();
-
-  if (tier.fridayToSundayOnly && ![5, 6, 0].includes(day)) {
-    return { allowed: false, reason: `${tier.label} vendor check-ins are available Friday through Sunday. Upgrade to check in any day.` };
-  }
-
-  if (tier.dailyCheckInLimit) {
-    const todayKey = now.toISOString().slice(0, 10);
-    const usedToday = (checkIns || []).filter((item) => item.checkin_start_time?.slice(0, 10) === todayKey).length;
-    if (usedToday >= tier.dailyCheckInLimit) {
-      return { allowed: false, reason: `${tier.label} vendor accounts include ${tier.dailyCheckInLimit} check-in per day. Upgrade for unlimited check-ins.` };
-    }
-  }
-
-  return { allowed: true, reason: "" };
+  const time = now.getTime();
+  const reason = checkInError(account?.vendor_tier || "free", checkIns || [], time, time, time + 1);
+  return { allowed: !reason, reason };
 }
 
 export function canStarterCheckInToday(checkIns, now = new Date()) {

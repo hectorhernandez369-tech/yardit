@@ -1,3 +1,4 @@
+import { getUserVendorAccounts, isVendorDashboardAccount } from "@/lib/getUserVendorAccounts";
 import { useVendorPins } from "@/lib/vendorPins";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -22,17 +23,12 @@ export default function VendorSetup() {
 
   const { data: accounts = [], isLoading: loadingAccount } = useQuery({
     queryKey: ["vendorSetupAccount", user?.id, user?.email],
-    queryFn: async () => {
-      const byId = await base44.entities.VendorAccount.filter({ owner_user_id: user.id });
-      if (byId.length) return byId;
-      const byOwnerEmail = await base44.entities.VendorAccount.filter({ owner_email: user.email });
-      if (byOwnerEmail.length) return byOwnerEmail;
-      return base44.entities.VendorAccount.filter({ owner_user_id: user.email });
-    },
+    queryFn: async () => (await getUserVendorAccounts(user)).filter(isVendorDashboardAccount),
     enabled: !!user?.id,
   });
 
-  const account = accounts.find((item) => item.is_active !== false) || accounts[0];
+  const requestedAccount = urlParams.get("account");
+  const account = accounts.find(item => item.is_active !== false && (!requestedAccount || item.id === requestedAccount));
 
   const { data: pinData, isLoading: loadingPins } = useVendorPins(account?.id, user?.id);
   const pins = pinData?.pins || [];

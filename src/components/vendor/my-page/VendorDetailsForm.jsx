@@ -129,7 +129,7 @@ export default function VendorDetailsForm({ account, onRefresh }) {
             <p key={warning} className="inline-flex items-center gap-1 text-amber-700"><AlertTriangle className="h-3 w-3" /> {warning}</p>
           ))}
         </div>
-        <button type="button" onClick={() => setExpanded((value) => !value)} className="flex w-full items-center justify-between gap-3 text-left">
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded((value) => !value)} className="flex w-full items-center justify-between gap-3 text-left">
           <div>
             <CardTitle className="text-[#2C4F4E]">Business Details</CardTitle>
             <p className="mt-1 text-sm text-slate-500">Tap to edit your public business information.</p>

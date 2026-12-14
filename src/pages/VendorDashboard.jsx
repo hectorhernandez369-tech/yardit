@@ -118,7 +118,7 @@ export default function VendorDashboard() {
     const hasAccount = (id) => !!id && accounts.some((item) => item.id === id);
     const nextAccountId = hasAccount(adminPreviewAccountId)
       ? adminPreviewAccountId
-      : isExplicitAccountParam && hasAccount(paramId)
+      : hasAccount(paramId)
         ? paramId
         : hasAccount(savedDefaultId)
           ? savedDefaultId
@@ -261,13 +261,7 @@ export default function VendorDashboard() {
 
     navigate(`/VendorDashboard?${params.toString()}`);
 
-    queryClient.invalidateQueries({
-      queryKey: ["vendorDashboardPins", acc.id],
-    });
-
-    queryClient.invalidateQueries({
-      queryKey: ["vendorDashboardCheckIns", acc.id],
-    });
+    refreshVendorPins(queryClient);
 
     queryClient.invalidateQueries({
       queryKey: ["vendorDashboardUsers", acc.id],
@@ -385,9 +379,9 @@ export default function VendorDashboard() {
                 const nextStep = setupProgress.remainingSteps[0];
                 if (freeVendor) {
                   handleTabChange(nextStep?.dashboardTab || "profile");
-                  document.getElementById("vendor-profile-editor")?.scrollIntoView({ behavior: "smooth" });
+                  if (nextStep?.dashboardTab === "profile") window.requestAnimationFrame(() => document.getElementById("vendor-profile-editor")?.scrollIntoView({ behavior: "smooth" }));
                 } else {
-                  window.location.href = nextStep ? getVendorSetupStepUrl(nextStep.key) : "/VendorSetup";
+                  window.location.href = nextStep ? getVendorSetupStepUrl(nextStep.key) + "&account=" + account.id : "/VendorSetup?account=" + account.id;
                 }
               }}
             />
