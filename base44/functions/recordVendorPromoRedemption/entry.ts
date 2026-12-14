@@ -1,5 +1,5 @@
 import { isFreeVendor, isVendorOwner } from '../../shared/vendorAccess.ts';
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.25';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 
 Deno.serve(async (req) => {
   try {

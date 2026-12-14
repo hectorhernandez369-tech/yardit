@@ -1,6 +1,6 @@
 import { isPublicVendor, publicLocation, isFreeVendor } from '../../shared/vendorAccess.ts';
 import { isCurrentPublicCheckIn, liveCheckInWindow } from '../../shared/vendorCheckInAlerts.ts';
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.57';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 import tzLookup from 'npm:tz-lookup@6.1.25';
 import { isDeveloperListing } from '../../shared/developerAccess.ts';
 import { isPreSpreeListing, PRE_SPREE_CAMPAIGN } from '../../shared/preSpreeRules.ts';

@@ -51,6 +51,7 @@ import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 import YarditSplashScreen from '@/components/install/YarditSplashScreen';
 import YarditEventsShell from '@/components/events/YarditEventsShell';
+import VendorTestBoundary from '@/components/vendor/VendorTestBoundary';
 import VendorSignupGate from '@/components/vendor/VendorSignupGate';
 import { getPreferredExperience } from '@/lib/experience';
 
@@ -125,10 +126,10 @@ const AuthenticatedApp = () => {
     <Route path="/InstallYardit" element={<LayoutWrapper currentPageName="InstallYardit"><InstallYardit /></LayoutWrapper>} />
     <Route path="/PushSetup" element={<PushSetup />} />
     <Route path="/MapboxTest" element={<LayoutWrapper currentPageName="MapboxTest"><MapboxTest /></LayoutWrapper>} />
-    <Route path="/VendorDashboard" element={<YarditEventsShell><VendorDashboard /></YarditEventsShell>} />
-    <Route path="/VendorSignup" element={<YarditEventsShell><VendorSignupGate><VendorSignup /></VendorSignupGate></YarditEventsShell>} />
-    <Route path="/VendorSetup" element={<YarditEventsShell><VendorSignupGate><VendorSetup /></VendorSignupGate></YarditEventsShell>} />
-    <Route path="/VendorAccountIntro" element={<YarditEventsShell><VendorSignupGate><VendorAccountIntro /></VendorSignupGate></YarditEventsShell>} />
+    <Route path="/VendorDashboard" element={<YarditEventsShell><VendorTestBoundary><VendorDashboard /></VendorTestBoundary></YarditEventsShell>} />
+    <Route path="/VendorSignup" element={<YarditEventsShell><VendorTestBoundary><VendorSignupGate><VendorSignup /></VendorSignupGate></VendorTestBoundary></YarditEventsShell>} />
+    <Route path="/VendorSetup" element={<YarditEventsShell><VendorTestBoundary><VendorSignupGate><VendorSetup /></VendorSignupGate></VendorTestBoundary></YarditEventsShell>} />
+    <Route path="/VendorAccountIntro" element={<YarditEventsShell><VendorTestBoundary><VendorSignupGate><VendorAccountIntro /></VendorSignupGate></VendorTestBoundary></YarditEventsShell>} />
     <Route path="/SportsAccountSignup" element={<YarditEventsShell><SportsAccountSignup /></YarditEventsShell>} />
     <Route path="/VendorEventDashboard" element={<YarditEventsShell><VendorEventDashboard /></YarditEventsShell>} />
     <Route path="/LeagueTeamDashboard" element={<YarditEventsShell><LeagueTeamDashboard /></YarditEventsShell>} />
@@ -138,7 +139,7 @@ const AuthenticatedApp = () => {
     <Route path="/VendorEventPublicPage" element={<LayoutWrapper currentPageName="VendorEventPublicPage"><VendorEventDetail /></LayoutWrapper>} />
     <Route path="/VendorEventDetail" element={<LayoutWrapper currentPageName="VendorEventDetail"><VendorEventDetail /></LayoutWrapper>} />
     <Route path="/AccountOptions" element={<LayoutWrapper currentPageName="AccountOptions"><AccountOptions /></LayoutWrapper>} />
-    <Route path="/VendorPinPreview" element={<LayoutWrapper currentPageName="VendorPinPreview"><VendorPinPreview /></LayoutWrapper>} />
+    <Route path="/VendorPinPreview" element={<LayoutWrapper currentPageName="VendorPinPreview"><VendorTestBoundary><VendorPinPreview /></VendorTestBoundary></LayoutWrapper>} />
     <Route path="/vendors" element={<LayoutWrapper currentPageName="FindVendors"><FindVendors /></LayoutWrapper>} />
     <Route path="/VendorPublicPage" element={<LayoutWrapper currentPageName="VendorPublicPage"><VendorPublicPage /></LayoutWrapper>} />
     <Route path="/vendor/:vendorSlug" element={<LayoutWrapper currentPageName="VendorPublicPage"><VendorPublicPage /></LayoutWrapper>} />

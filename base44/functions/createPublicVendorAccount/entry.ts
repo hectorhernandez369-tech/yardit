@@ -1,5 +1,5 @@
 import { isInvited } from '../../shared/vendorAccess.ts';
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 
 const VENDOR_ACCOUNT_PREFIX = 'VND';
 const VENDOR_ACCOUNT_START = 100001;
@@ -59,9 +59,25 @@ export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
-    if (!user) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!user?.id) return Response.json({ error: 'Unauthorized' }, { status: 401 });
 
     const body = await req.json().catch(() => ({}));
+    // A field signup uses the invited email as its temporary owner until first sign-in.
+    if (body.action === 'claim') {
+      const accounts = base44.asServiceRole.entities.VendorAccount;
+      if (!user.email || typeof body.accountId !== 'string') return Response.json({ error: 'Choose an account.' }, { status: 400 });
+      const [invite] = await accounts.filter({ id: body.accountId });
+      if (!invite || invite.is_active === false || invite.owner_email?.toLowerCase() !== user.email.toLowerCase() ||
+          (invite.owner_user_id && invite.owner_user_id !== invite.owner_email)) {
+        return Response.json({ error: 'This account cannot be claimed.' }, { status: 403 });
+      }
+      const claim = await accounts.updateMany({
+        id: invite.id, owner_email: invite.owner_email,
+        owner_user_id: invite.owner_user_id ?? null, is_active: { $ne: false },
+      }, { $set: { owner_user_id: user.id, owner_name: user.full_name || user.email } });
+      if (claim.updated !== 1) return Response.json({ error: 'Account changed. Refresh and try again.' }, { status: 409 });
+      return Response.json({ ok: true });
+    }
     const businessForm = { ...body?.businessForm };
     const organizerType = body?.organizerType || 'vendor_event';
     const targetOrganizerType = normalizeOrganizerType(organizerType);

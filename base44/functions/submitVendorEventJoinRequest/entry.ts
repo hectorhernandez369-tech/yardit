@@ -1,5 +1,5 @@
 import { acceptsApplications, isFreeVendor, isVendorOwner } from "../../shared/vendorAccess.ts";
-import { createClientFromRequest } from "npm:@base44/sdk@0.8.31";
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.67";
 
 const blockedInviteStatuses = new Set([
   "invited",

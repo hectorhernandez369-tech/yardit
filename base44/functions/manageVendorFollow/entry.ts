@@ -1,5 +1,5 @@
 import { isPublicVendor } from '../../shared/vendorAccess.ts';
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.64';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 import { getSavedVendorAlertArea, getVerifiedVendorAlertHome, isVendorFollow, preferredVendorFollow } from '../../shared/vendorAlertArea.ts';
 import { allMatching } from '../../shared/vendorCheckInAlerts.ts';
 

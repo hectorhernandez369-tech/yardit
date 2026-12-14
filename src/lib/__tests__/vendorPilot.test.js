@@ -78,9 +78,9 @@ function fixture(t, time = friday) {
   for (const name of ["VendorAccount", "VendorPin", "VendorPinCheckIn", "VendorAccountIdentityReservation",
     "VendorAuthorizedUser", "AppSetting", "AdminProfile", "VendorEvent", "EventVendorAttendee", "EventVendorRequest",
     "EventVendorInvite", "PaymentTransaction", "IosCheckoutHandoff", "VendorPromoRedemption"]) rows[name] = table();
-  const call = async (name, body = {}, user = owner) => {
+  const call = async (name, body = {}, user = owner, headers = new Headers()) => {
     const client = { auth: { me: async () => user }, asServiceRole: { entities: rows } };
-    const res = await functions[name]({ client, json: async () => body });
+    const res = await functions[name]({ client, headers, json: async () => body });
     return { status: res.status, ...await res.json() };
   };
   const signup = user => call("createPublicVendorAccount", { organizerType: "vendor_event", businessForm: {
@@ -244,4 +244,22 @@ test("Free, cancelled, draft, closed and ended event applications are refused", 
   event.endDateTime = "2020-01-01T00:00:00Z";
   assert.equal((await apply()).status, 400);
   assert.deepEqual(await rows.EventVendorRequest.list(), []);
+});
+
+test("The preview only reports test mode after the server confirms its data environment", async t => {
+  const { call } = fixture(t);
+  for (const value of ["dev", "prod", ""]) {
+    const result = await call("getPublicAppSettings", {}, null, new Headers({ "X-Data-Env": value }));
+    assert.equal(result.testData, value === "dev");
+  }
+});
+
+test("A pre-created business can only be claimed by its matching signed-in owner, once", async t => {
+  const { call, rows } = fixture(t);
+  const invite = await rows.VendorAccount.create({ owner_email: owner.email, owner_user_id: owner.email, is_active: true });
+  const claim = user => call("createPublicVendorAccount", { action: "claim", accountId: invite.id }, user);
+  assert.equal((await claim(guest)).status, 403);
+  assert.equal((await claim(owner)).status, 200);
+  assert.equal(invite.owner_user_id, owner.id);
+  assert.equal((await claim(owner)).status, 403);
 });

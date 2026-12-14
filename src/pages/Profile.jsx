@@ -38,7 +38,7 @@ export default function ProfilePage() {
       try {
         const currentUser = normalizeUser(await base44.auth.me());
         setUser(currentUser);
-        const vendorAccounts = await getUserVendorAccounts(currentUser);
+        const vendorAccounts = await getUserVendorAccounts(currentUser, { organizerType: "vendor_event" });
         setHasVendorAccount(vendorAccounts.length > 0);
       } catch (error) {
         console.error("Error fetching user:", error);
@@ -124,7 +124,7 @@ export default function ProfilePage() {
   const vendorButtonDisabled = !hasVendorAccount && !canOpenVendorSignup;
   const handleVendorButtonClick = () => {
     if (hasVendorAccount) navigate("/VendorDashboard");
-    else if (canOpenVendorSignup) navigate("/VendorAccountIntro");
+    else if (canOpenVendorSignup) navigate("/VendorAccountIntro?organizer=vendor_event");
   };
 
   if (isLoadingUser) {

@@ -25,7 +25,7 @@ const socialLinks = [
 ];
 
 function createMapPreviewIcon(pin) {
-  const image = pin?.pin_logo_url || pin?.pin_icon_url;
+  const image = pin?.pin_icon_style === "truck_logo" ? pin?.pin_logo_url || pin?.pin_icon_url : null;
   const html = image
     ? `<div style="width:42px;height:50px;position:relative;"><img src="${image}" style="width:42px;height:42px;object-fit:cover;border-radius:14px;border:2px solid #2C4F4E;background:white;box-shadow:0 4px 10px rgba(0,0,0,.25);"/><div style="position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:10px solid #2C4F4E;"></div></div>`
     : `<div style="width:34px;height:34px;border-radius:50% 50% 50% 0;background:#F4A849;border:3px solid #2C4F4E;box-shadow:0 4px 10px rgba(0,0,0,.25);transform:rotate(-45deg);"><div style="width:9px;height:9px;border-radius:9999px;background:#2C4F4E;margin:8px auto 0;"></div></div>`;

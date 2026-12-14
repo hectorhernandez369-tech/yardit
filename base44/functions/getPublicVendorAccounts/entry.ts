@@ -1,6 +1,6 @@
 import { isPublicVendor, publicLocation, isVendorOwner } from '../../shared/vendorAccess.ts';
 import { isCurrentPublicCheckIn, liveCheckInWindow } from '../../shared/vendorCheckInAlerts.ts';
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.38';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 
 function resolvePublicContactVisibility(accountVisibility = 'hide', eventVisibility = 'inherit') {
   const eventValue = String(eventVisibility || 'inherit').toLowerCase();

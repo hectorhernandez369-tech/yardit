@@ -1,5 +1,5 @@
 import { isFreeVendor, isVendorOwner } from '../../shared/vendorAccess.ts';
-import { createClientFromRequest } from "npm:@base44/sdk@0.8.57";
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.67";
 import Stripe from "npm:stripe@18.5.0";
 
 const ORIGIN = "https://yardit.app";

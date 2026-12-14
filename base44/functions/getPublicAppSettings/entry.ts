@@ -12,7 +12,8 @@ export default async function(req) {
       const user = await base44.auth.me().catch(() => null);
       if (isInvited(user, list.value)) settings.push({ key: 'vendor_beta_access', value: 'true' });
     }
-    return Response.json({ settings }, { headers: { 'Cache-Control': 'private, no-store' } });
+    const testData = req.headers?.get("X-Data-Env") === "dev";
+    return Response.json({ settings, testData }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return Response.json({ error: 'Settings unavailable.' }, { status: 500 });
   }

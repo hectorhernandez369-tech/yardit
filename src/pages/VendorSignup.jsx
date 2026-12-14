@@ -31,7 +31,7 @@ export default function VendorSignup() {
   const urlParams = new URLSearchParams(window.location.search);
   const organizerType = urlParams.get("organizer") || localStorage.getItem("yardit_organizer_account_type") || "vendor_event";
   const isVendor = !["league", "league_team", "team"].includes(organizerType);
-  const steps = isVendor ? ["Account", "Business", "Setup"] : ["Account", "Residential", "Business", "Setup"];
+  const steps = isVendor ? ["Account", "Business"] : ["Account", "Residential", "Business", "Setup"];
   const addingAnother = urlParams.get("mode") === "add";
   const dashboardPath = organizerType === "league_team" ? "/LeagueTeamDashboard" : "/VendorDashboard";
   const organizerLabel = organizerType === "league_team" ? "League/Team Organizer" : "Vendor";
@@ -61,31 +61,29 @@ export default function VendorSignup() {
 
   const handleClaimAccount = async (accountToClaim) => {
     setClaiming(true);
-    await base44.entities.VendorAccount.update(accountToClaim.id, {
-      owner_user_id: user.id,
-      owner_email: user.email,
-      owner_name: user.full_name || user.email,
-    });
-    setPreferredExperience(EVENTS_EXPERIENCE);
-    toast.success("Account claimed! Redirecting to Yardit Events...");
-    navigate(dashboardPath);
+    try {
+      const { data } = await base44.functions.invoke("createPublicVendorAccount", { action: "claim", accountId: accountToClaim.id });
+      if (!data?.ok) throw new Error(data?.error || "Could not claim this business.");
+      toast.success("Account claimed.");
+      navigate(dashboardPath + "?account=" + accountToClaim.id, { replace: true });
+    } catch (error) {
+      toast.error(error?.response?.data?.error || error.message);
+    } finally {
+      setClaiming(false);
+    }
   };
 
   useEffect(() => {
     base44.auth.me().then(async (currentUser) => {
       setUser(currentUser);
-      if (!addingAnother) {
-        const existing = await getUserVendorAccounts(currentUser, { organizerType });
-        if (existing.length > 0) {
-          navigate(dashboardPath);
-          return;
-        }
-      }
-      // Check for admin-pre-created accounts matching this email
-      const byEmail = await base44.entities.VendorAccount.filter({ owner_email: currentUser.email }).catch(() => []);
-      const unclaimed = byEmail.filter((a) => a.is_active !== false && (a.vendor_origin === "admin_auto_created" || !a.owner_user_id || a.owner_user_id === a.owner_email));
-      if (unclaimed.length > 0) {
+      const existing = await getUserVendorAccounts(currentUser, { organizerType });
+      const unclaimed = existing.filter(a => a.owner_email?.toLowerCase() === currentUser.email?.toLowerCase()
+        && (!a.owner_user_id || a.owner_user_id === a.owner_email));
+      if (unclaimed.length) {
         setClaimableAccounts(unclaimed);
+      } else if (!addingAnother && existing.length > 0) {
+        navigate(dashboardPath);
+        return;
       }
       setResidentialForm({
         street_address: currentUser.street_address || "",

@@ -228,6 +228,7 @@ export default function SystemSettings() {
       queryClient.invalidateQueries({ queryKey: ["vendorLaunchGateSettings"] });
       toast.success("Vendor beta allowlist updated");
     },
+    onError: () => toast.error("Could not save the beta list. Try again."),
   });
 
   const costSettingMutation = useMutation({
@@ -310,7 +311,7 @@ export default function SystemSettings() {
               <div>
                 <p className="font-semibold">Public Vendor Signup</p>
                 <p className="text-sm text-slate-600">
-                  Temporarily gate public Vendor Account creation during the Residential launch. Existing vendors, allowlisted beta users, and admins still have access.
+                  Keep public signup off during testing. Existing vendors, admins and people on the beta list can still access vendor setup.
                 </p>
               </div>
               <div className="flex items-center gap-3">

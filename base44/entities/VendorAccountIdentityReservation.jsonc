@@ -61,81 +61,9 @@
     "status"
   ],
   "rls": {
-    "read": {
-      "$or": [
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        },
-        {
-          "user_condition": {
-            "role": "master"
-          }
-        },
-        {
-          "user_condition": {
-            "role": "super_master"
-          }
-        }
-      ]
-    },
-    "create": {
-      "$or": [
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        },
-        {
-          "user_condition": {
-            "role": "master"
-          }
-        },
-        {
-          "user_condition": {
-            "role": "super_master"
-          }
-        }
-      ]
-    },
-    "update": {
-      "$or": [
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        },
-        {
-          "user_condition": {
-            "role": "master"
-          }
-        },
-        {
-          "user_condition": {
-            "role": "super_master"
-          }
-        }
-      ]
-    },
-    "delete": {
-      "$or": [
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        },
-        {
-          "user_condition": {
-            "role": "master"
-          }
-        },
-        {
-          "user_condition": {
-            "role": "super_master"
-          }
-        }
-      ]
-    }
+    "read": {"$or": [{"user_condition": {"role": "admin"}}, {"user_condition": {"role": "master"}}, {"user_condition": {"role": "super_master"}}]},
+    "create": {"$or": [{"user_condition": {"role": "admin"}}, {"user_condition": {"role": "master"}}, {"user_condition": {"role": "super_master"}}]},
+    "update": {"$or": [{"user_condition": {"role": "admin"}}, {"user_condition": {"role": "master"}}, {"user_condition": {"role": "super_master"}}]},
+    "delete": {"$or": [{"user_condition": {"role": "admin"}}, {"user_condition": {"role": "master"}}, {"user_condition": {"role": "super_master"}}]}
   }
 }

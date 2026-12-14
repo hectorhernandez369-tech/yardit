@@ -39,7 +39,7 @@ export default function VendorSignupGate({ children }) {
       try {
         const currentUser = await base44.auth.me();
         const [accounts, byEmail] = await Promise.all([
-          getUserVendorAccounts(currentUser).catch(() => []),
+          getUserVendorAccounts(currentUser, { organizerType: new URLSearchParams(window.location.search).get("organizer") || "vendor_event" }).catch(() => []),
           currentUser.email
             ? base44.entities.VendorAccount.filter({ owner_email: currentUser.email }).catch(() => [])
             : Promise.resolve([]),
@@ -54,6 +54,8 @@ export default function VendorSignupGate({ children }) {
         setUser(currentUser);
         setVendorAccounts(accounts);
         setClaimableAccounts(claimable);
+      } catch {
+        if (mounted) setNotAuthenticated(true);
       } finally {
         if (mounted) setChecking(false);
       }
