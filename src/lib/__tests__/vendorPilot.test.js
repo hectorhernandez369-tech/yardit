@@ -95,7 +95,8 @@ function fixture(t, time = friday) {
 async function ready(t, time) {
   const f = fixture(t, time);
   await f.invite();
-  const { account } = await f.signup(owner);
+  await f.signup(owner);
+  const [account] = await f.rows.VendorAccount.list();
   const pins = (action, options = {}, user) => f.call("manageVendorPins", { action, accountId: account.id, ...options }, user);
   const create = () => pins("savePin", { values: { pin_name: "Kitchen", assigned_users: ["guest"], pin_icon_style: "truck_logo" } });
   const { pin } = await create();
