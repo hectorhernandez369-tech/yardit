@@ -1,0 +1,6 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:minWidth="270dp" android:minHeight="166dp" android:minResizeWidth="256dp"
+  android:targetCellWidth="4" android:targetCellHeight="3" android:resizeMode="horizontal"
+  android:updatePeriodMillis="1800000" android:initialLayout="@layout/vendor_widget"
+  android:previewLayout="@layout/vendor_widget" android:previewImage="@drawable/yardit_icon"
+  android:description="@string/description" android:widgetCategory="home_screen" />

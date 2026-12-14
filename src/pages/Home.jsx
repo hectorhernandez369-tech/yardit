@@ -84,6 +84,8 @@ import HalloweenPopupViewport from "@/components/map/HalloweenPopupViewport";
 import HalloweenLikeButton from "@/components/halloween/HalloweenLikeButton";
 import HalloweenClusterGroup from "@/components/map/HalloweenClusterGroup";
 import VendorPinPopupCard from "@/components/map/VendorPinPopupCard";
+import WidgetTestPin from "@/components/map/WidgetTestPin";
+import { widgetAdmin } from "@/lib/widgetClient";
 import VendorPinLinkFocus from "@/components/map/VendorPinLinkFocus";
 import useVendorPinLink from "@/components/map/useVendorPinLink";
 import useVendorStopMetadata from "@/hooks/useVendorStopMetadata";
@@ -387,6 +389,7 @@ export default function HomePage({ mapboxPreview = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const vendorLinkParams = new URLSearchParams(location.search);
+  const focusWidgetTest = vendorLinkParams.get("widgetTest") === "1";
   const requestedVendorPinId = vendorLinkParams.get("vendorPin") || "";
   const requestedCheckInId = vendorLinkParams.get("vendorCheckIn");
   const searchAccountId = requestedVendorPinId && location.state?.yarditSearchAccount;
@@ -513,7 +516,7 @@ export default function HomePage({ mapboxPreview = false }) {
   const [scheduleNow, setScheduleNow] = useState(() => new Date());
   const halloweenSeasonActive = isHalloweenSeasonActive(scheduleNow);
   const markerRefsMap = useRef({});
-  const hasCenteredOnUser = useRef(!!requestedVendorPinId);
+  const hasCenteredOnUser = useRef(!!requestedVendorPinId || focusWidgetTest);
   const userHasMovedMap = useRef(false);
 
   useEffect(() => {
@@ -1770,6 +1773,8 @@ export default function HomePage({ mapboxPreview = false }) {
               <MapZoomControl onMyLocation={handleMyLocation} isLocating={isLocating} locationError={locationError} />
               <MapFocusController focusData={activeFocusListing} markerRefsMap={markerRefsMap} onFocusComplete={() => setActiveFocusListing(null)} />
               <HalloweenPopupViewport />
+              {widgetAdmin(user) && quickMapFilters.vendors && !showUpcomingWeekend &&
+                <WidgetTestPin user={user} focus={focusWidgetTest} />}
               {requestedVendorPinId && <VendorPinLinkFocus key={JSON.stringify([requestedVendorPinId, requestedCheckInId, searchVisit])} target={sharedVendorPin} markerRefs={vendorMarkerRefs} currentZoom={currentZoom} markerAvailable={liveVendorPins.some(({ checkIn }) => checkIn.id === sharedVendorPin?.checkIn.id)} />}
               <HuntMapLayers />
               {mapboxPreview && !emergencyCostLock && mapboxCostEnabled && costSettingsFetched && !costSettingsFailed && <MapboxGlBasemap />}
@@ -2319,7 +2324,7 @@ export default function HomePage({ mapboxPreview = false }) {
           setShowSearchSuggestions(true);
         }} />
 
-      {!requestedVendorPinId && <YarditWelcomeOverlay />}
+      {!requestedVendorPinId && !focusWidgetTest && <YarditWelcomeOverlay />}
       {(openingAccount || loadingVendorLink) && <div role="status" className="fixed left-1/2 top-4 z-[4000] flex -translate-x-1/2 items-center gap-2 rounded-lg border bg-background px-3 py-2 text-sm text-foreground shadow-lg"><Loader2 className="h-4 w-4 animate-spin" />Finding vendor…</div>}
       
     </div>);

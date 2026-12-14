@@ -10,6 +10,7 @@ import { base44 } from "@/api/base44Client";
 import { isComingSoonModeEnabled, getTesterBypass, shouldBypassComingSoonForCurrentUrl } from '@/lib/comingSoonMode';
 import PageNotFound from './lib/PageNotFound';
 import ComingSoon from './pages/ComingSoon';
+import WidgetPage from "./components/vendor/WidgetPage";
 import VendorDashboard from './pages/VendorDashboard';
 import AssistedListingApproval from './pages/AssistedListingApproval';
 import AssistedHalloweenApproval from './pages/AssistedHalloweenApproval';
@@ -85,6 +86,9 @@ const AuthenticatedApp = () => {
   const AdminPage = Pages.AdminLite;
   if (isLoadingAppSettings) return <YarditSplashScreen experience={getPreferredExperience()} />;
 
+  if (isComingSoonMode && /^\/(VendorQuickCheckIn|VendorWidget)\/?$/i.test(window.location.pathname)) {
+    return <WidgetPage install={/^\/VendorWidget\/?$/i.test(window.location.pathname)} />;
+  }
   if (isComingSoonMode) {
     return <Routes>
       {AdminPage && <Route path="/AdminLite" element={<LayoutWrapper currentPageName="AdminLite"><AdminPage /></LayoutWrapper>} />}
@@ -125,6 +129,8 @@ const AuthenticatedApp = () => {
     <Route path="/InstallYardit" element={<LayoutWrapper currentPageName="InstallYardit"><InstallYardit /></LayoutWrapper>} />
     <Route path="/PushSetup" element={<PushSetup />} />
     <Route path="/MapboxTest" element={<LayoutWrapper currentPageName="MapboxTest"><MapboxTest /></LayoutWrapper>} />
+    <Route path="/VendorWidget" element={<WidgetPage install />} />
+    <Route path="/VendorQuickCheckIn" element={<WidgetPage />} />
     <Route path="/VendorDashboard" element={<YarditEventsShell><VendorDashboard /></YarditEventsShell>} />
     <Route path="/VendorSignup" element={<YarditEventsShell><VendorSignupGate><VendorSignup /></VendorSignupGate></YarditEventsShell>} />
     <Route path="/VendorSetup" element={<YarditEventsShell><VendorSignupGate><VendorSetup /></VendorSignupGate></YarditEventsShell>} />
