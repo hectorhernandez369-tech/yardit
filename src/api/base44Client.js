@@ -7,7 +7,7 @@ const { appId, serverUrl, token, functionsVersion } = appParams;
 // A published build keeps the normal Yardit data environment.
 const host = typeof window === "undefined" ? "" : window.location.hostname;
 export const isVendorPilotPreview = host === "preview-sandbox--690f554506edf795e5d84121--b-a22ddc5.base44.app" ||
-  (host.startsWith("checkpoint--" + appId + "--") && host.endsWith(".base44.app"));
+  (host.startsWith("checkpoint--690f554506edf795e5d84121--") && host.endsWith(".base44.app"));
 
 export const base44 = createClient({
   appId,

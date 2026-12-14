@@ -112,11 +112,13 @@ export default function VendorPinPreview() {
   const [displayAddress, setDisplayAddress] = useState("");
   const [displayAddressEdited, setDisplayAddressEdited] = useState(false);
   const [reverseGeocoding, setReverseGeocoding] = useState(false);
+  const [gpsMessage, setGpsMessage] = useState("");
+  const gpsStarted = React.useRef(false);
   const quick = params.get("widget") === "1";
   const [initialTime] = useState(() => quick ? readWidgetTime(params, Date.now()) : { hours: 4, end: null });
   const [selectedHours, setSelectedHours] = useState(initialTime.hours);
   const [fixedEnd, setFixedEnd] = useState(initialTime.end);
-  const [now, setNow] = useState(Date.now);
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const tick = () => setNow(Date.now());
     const timer = setInterval(tick, 15000);
@@ -191,7 +193,7 @@ export default function VendorPinPreview() {
   const reverseGeocode = async (lat, lng) => {
     try {
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1&namedetails=1`
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1&namedetails=1`, { signal: AbortSignal.timeout(8000) }
       );
       const data = await res.json();
       if (!data || data.error) return null;
@@ -225,7 +227,9 @@ export default function VendorPinPreview() {
   };
 
   const handleCurrentLocation = () => {
+    setGpsMessage("");
     if (!navigator.geolocation) {
+      setGpsMessage("GPS is unavailable. Open Yardit in a browser with location access.");
       toast.error("Geolocation is not supported by your browser.");
       return;
     }
@@ -237,6 +241,9 @@ export default function VendorPinPreview() {
         updatePinWithGeocode(nextLocation);
       },
       (err) => {
+        setGpsMessage(err.code === err.PERMISSION_DENIED
+          ? "Location is off. Allow location in your browser, then try again."
+          : "Couldn’t get your location. Check your GPS and try again.");
         if (err.code === err.PERMISSION_DENIED) {
           toast.error("Location access denied. Please allow location access in your browser settings, then try again.");
         } else if (err.code === err.POSITION_UNAVAILABLE) {
@@ -250,7 +257,10 @@ export default function VendorPinPreview() {
   };
 
   useEffect(() => {
-    if (!loading && !blocked && !latestCheckIn && account) handleCurrentLocation();
+    if (!loading && !blocked && !latestCheckIn && account && !gpsStarted.current) {
+      gpsStarted.current = true;
+      handleCurrentLocation();
+    }
   }, [loading, blocked, latestCheckIn, account]);
 
   const tier = account?.vendor_tier || "free";
@@ -301,6 +311,7 @@ export default function VendorPinPreview() {
     }
     setSaving(true);
     const payload = {
+      ...(!liveExisting && typeof selectedHours === "number" && selectedHours <= 4 ? { durationHours: selectedHours } : {}),
       checkin_latitude: pinLocation.lat,
       checkin_longitude: pinLocation.lng,
       checkin_display_address: displayAddress.trim() || suggestedAddress,
@@ -365,7 +376,7 @@ export default function VendorPinPreview() {
               ) : (
                 <div className="h-full flex flex-col items-center justify-center gap-3 text-center p-6">
                   <Navigation className="h-8 w-8 text-[#5DADA5]" />
-                  <p className="text-sm text-slate-600">Waiting for GPS location...</p>
+                  <p className="text-sm text-slate-600">{gpsMessage || "Waiting for GPS location…"}</p>
                   <Button onClick={handleCurrentLocation}>Use GPS Location</Button>
                 </div>
               )}
@@ -437,7 +448,7 @@ export default function VendorPinPreview() {
             </div>
             <div className={quick ? "grid grid-cols-4 gap-1" : "grid grid-cols-2 gap-2"}>
               {TIME_SLOTS.filter(slot => !isFree || (slot.hours <= 4 && (!latestCheckIn || originalStart + slot.hours * 3600000 > now))).map((slot) => (
-                <Button key={slot.hours} type="button" variant={selectedHours === slot.hours ? "default" : "outline"} onClick={() => setSelectedHours(slot.hours)} className="rounded-xl">
+                <Button key={slot.hours} type="button" variant={selectedHours === slot.hours ? "default" : "outline"} onClick={() => setSelectedHours(slot.hours)} className="rounded-xl px-2">
                   {quick ? slot.hours + " hr" : slot.label}
                 </Button>
               ))}

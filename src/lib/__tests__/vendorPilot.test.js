@@ -266,3 +266,9 @@ test("A pre-created business can only be claimed by its matching signed-in owner
   assert.equal(invite.owner_user_id, owner.id);
   assert.equal((await claim(owner)).status, 403);
 });
+
+test("Widget hours count from server confirmation even when the phone clock is ahead", async t => {
+  const { stop } = await ready(t);
+  const { checkIn } = await stop("start", null, 4.01, { durationHours: 4 });
+  assert.equal(Date.parse(checkIn.checkin_end_time) - Date.parse(checkIn.checkin_start_time), 4 * HOUR);
+});

@@ -72,7 +72,9 @@ async function saveStop(entities, account, pin, stops, body, user, now) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return fail('Select a valid map location.');
   if (current && movedTooFar(current, lat, lng)) return fail('End this check-in before moving to another stop.');
   const start = current ? Date.parse(current.checkin_start_time) : now;
-  const end = Date.parse(values.checkin_end_time);
+  // A relative duration starts at confirmation on the server, independent of device clock drift.
+  const relative = !current && [1, 2, 3, 4].includes(values.durationHours);
+  const end = relative ? start + values.durationHours * 3600000 : Date.parse(values.checkin_end_time);
   const error = checkInError(tier, stops, now, start, end, Boolean(current));
   if (error) return fail(error, 409);
   const payload = {
