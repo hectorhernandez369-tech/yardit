@@ -10,6 +10,7 @@ import { base44 } from "@/api/base44Client";
 import { isComingSoonModeEnabled, getTesterBypass, shouldBypassComingSoonForCurrentUrl } from '@/lib/comingSoonMode';
 import PageNotFound from './lib/PageNotFound';
 import ComingSoon from './pages/ComingSoon';
+import VendorQuickCheckIn from './pages/VendorQuickCheckIn';
 import VendorDashboard from './pages/VendorDashboard';
 import AssistedListingApproval from './pages/AssistedListingApproval';
 import AssistedHalloweenApproval from './pages/AssistedHalloweenApproval';
@@ -126,6 +127,7 @@ const AuthenticatedApp = () => {
     <Route path="/InstallYardit" element={<LayoutWrapper currentPageName="InstallYardit"><InstallYardit /></LayoutWrapper>} />
     <Route path="/PushSetup" element={<PushSetup />} />
     <Route path="/MapboxTest" element={<LayoutWrapper currentPageName="MapboxTest"><MapboxTest /></LayoutWrapper>} />
+    <Route path="/VendorQuickCheckIn" element={<VendorTestBoundary><VendorQuickCheckIn /></VendorTestBoundary>} />
     <Route path="/VendorDashboard" element={<YarditEventsShell><VendorTestBoundary><VendorDashboard /></VendorTestBoundary></YarditEventsShell>} />
     <Route path="/VendorSignup" element={<YarditEventsShell><VendorTestBoundary><VendorSignupGate><VendorSignup /></VendorSignupGate></VendorTestBoundary></YarditEventsShell>} />
     <Route path="/VendorSetup" element={<YarditEventsShell><VendorTestBoundary><VendorSignupGate><VendorSetup /></VendorSignupGate></VendorTestBoundary></YarditEventsShell>} />

@@ -12,11 +12,14 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { ArrowLeft, Loader2, MapPin, Navigation } from "lucide-react";
 import { toast } from "sonner";
+import { HOUR, localClock, nextClosingTime, readWidgetTime } from "@/lib/vendorQuickCheckIn";
 import { safeBack } from "@/utils";
 
 const MAX_DISTANCE_METERS = 106.68;
 const TIME_SLOTS = [
+  { label: "1 hour", hours: 1 },
   { label: "2 hours", hours: 2 },
+  { label: "3 hours", hours: 3 },
   { label: "4 hours", hours: 4 },
   { label: "8 hours", hours: 8 },
   { label: "12 hours", hours: 12 },
@@ -109,8 +112,19 @@ export default function VendorPinPreview() {
   const [displayAddress, setDisplayAddress] = useState("");
   const [displayAddressEdited, setDisplayAddressEdited] = useState(false);
   const [reverseGeocoding, setReverseGeocoding] = useState(false);
-  const [selectedHours, setSelectedHours] = useState(4);
-  const [customEndTime, setCustomEndTime] = useState("");
+  const quick = params.get("widget") === "1";
+  const [initialTime] = useState(() => quick ? readWidgetTime(params, Date.now()) : { hours: 4, end: null });
+  const [selectedHours, setSelectedHours] = useState(initialTime.hours);
+  const [fixedEnd, setFixedEnd] = useState(initialTime.end);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const timer = setInterval(tick, 15000);
+    window.addEventListener("focus", tick);
+    return () => { clearInterval(timer); window.removeEventListener("focus", tick); };
+  }, []);
+  const customEndTime = fixedEnd ? localClock(fixedEnd) : "";
+
   const [iconStyle, setIconStyle] = useState("default");
   const [animationEnabled, setAnimationEnabled] = useState(false);
   const [selectedAnimation, setSelectedAnimation] = useState("pulse");
@@ -129,6 +143,10 @@ export default function VendorPinPreview() {
       if (!selected) throw new Error("This pin is unavailable.");
       if (!profile?.vendor_profile_public) throw new Error("Publish your business profile before dropping a pin.");
       const activeCheckIn = checkIns.find(item => item.vendor_pin_id === pinId && isCurrentCheckIn(item));
+      if (quick && activeCheckIn) {
+        navigate("/VendorQuickCheckIn?action=manage", { replace: true });
+        return;
+      }
       if (checkInId && activeCheckIn?.id !== checkInId) throw new Error("This stop has ended or changed.");
       const now = Date.now();
       const problem = checkInError(profile.vendor_tier || "free", checkIns, now, now, now + 1, !!activeCheckIn);
@@ -150,9 +168,8 @@ export default function VendorPinPreview() {
       }
 
       if (isCurrentCheckIn(activeCheckIn)) {
-        const savedEnd = new Date(activeCheckIn.checkin_end_time);
+        setFixedEnd(Date.parse(activeCheckIn.checkin_end_time));
         setSelectedHours("custom");
-        setCustomEndTime(`${String(savedEnd.getHours()).padStart(2, "0")}:${String(savedEnd.getMinutes()).padStart(2, "0")}`);
       }
 
       if (["pulse", "bounce"].includes(activeCheckIn?.pin_animation)) {
@@ -169,7 +186,7 @@ export default function VendorPinPreview() {
       setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [pinId, accountId, checkInId]);
+  }, [pinId, accountId, checkInId, quick, navigate]);
 
   const reverseGeocode = async (lat, lng) => {
     try {
@@ -194,12 +211,16 @@ export default function VendorPinPreview() {
     }
   };
 
+  const addressSequence = React.useRef(0);
+  const manuallyEdited = React.useRef(false);
   const updatePinWithGeocode = async (location) => {
+    const generation = ++addressSequence.current;
     setReverseGeocoding(true);
     const found = await reverseGeocode(location.lat, location.lng);
-    const suggested = found || "Location selected";
+    if (generation !== addressSequence.current) return;
+    const suggested = found || (quick ? "" : "Location selected");
     setSuggestedAddress(suggested);
-    if (!displayAddressEdited) setDisplayAddress(suggested);
+    if (!displayAddressEdited && !manuallyEdited.current) setDisplayAddress(suggested);
     setReverseGeocoding(false);
   };
 
@@ -235,25 +256,15 @@ export default function VendorPinPreview() {
   const tier = account?.vendor_tier || "free";
   const isFree = tier === "free";
   const originalStart = Date.parse(latestCheckIn?.checkin_start_time);
-  const endDate = useMemo(() => {
-    if (selectedHours === "custom" && !customEndTime) return new Date(NaN);
-    if (selectedHours === "custom" && customEndTime) {
-      const [hours, minutes] = customEndTime.split(":").map(Number);
-      const end = new Date();
-      end.setHours(hours, minutes, 0, 0);
-      if (end <= new Date()) end.setDate(end.getDate() + 1);
-      return end;
-    }
-
-    return new Date((isFree && latestCheckIn ? originalStart : Date.now()) + selectedHours * 60 * 60 * 1000);
-  }, [selectedHours, customEndTime, latestCheckIn, originalStart, isFree]);
-
-  const now = Date.now();
+  const closingAt = time => selectedHours === "custom" ? fixedEnd || NaN
+    : (isFree && latestCheckIn ? originalStart : time) + selectedHours * HOUR;
+  const endDate = new Date(closingAt(now));
   const validation = latestCheckIn && !isCurrentCheckIn(latestCheckIn)
     ? "This check-in expired. Go back to your dashboard."
     : checkInError(tier, stops, now, latestCheckIn ? originalStart : now, endDate.getTime(), !!latestCheckIn);
 
-  const endTime = useMemo(() => endDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), [endDate]);
+  const endTime = endDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) +
+    (endDate.toDateString() !== new Date(now).toDateString() ? " tomorrow" : "");
 
   const distanceFeet = gpsLocation && pinLocation ? Math.round(getDistanceMeters(gpsLocation, pinLocation) * 3.28084) : 0;
   const isGrowthPlan = account?.vendor_tier === "growth";
@@ -275,7 +286,10 @@ export default function VendorPinPreview() {
 
   const startCheckIn = async () => {
     if (!pinLocation || !account || !pin) return toast.error("Set your pin location first.");
-    if (validation) return toast.error(validation);
+    const time = Date.now();
+    const closing = closingAt(time);
+    const problem = checkInError(tier, stops, time, latestCheckIn ? originalStart : time, closing, !!latestCheckIn);
+    if (validation || problem) return toast.error(validation || problem);
     const liveExisting = Boolean(latestCheckIn);
     if (liveExisting && getDistanceMeters(pinLocation, {
       lat: latestCheckIn.checkin_latitude, lng: latestCheckIn.checkin_longitude,
@@ -290,7 +304,7 @@ export default function VendorPinPreview() {
       checkin_latitude: pinLocation.lat,
       checkin_longitude: pinLocation.lng,
       checkin_display_address: displayAddress.trim() || suggestedAddress,
-      checkin_end_time: endDate.toISOString(),
+      checkin_end_time: new Date(closing).toISOString(),
       pin_animation: previewAnimation,
     };
 
@@ -300,7 +314,7 @@ export default function VendorPinPreview() {
       });
       refreshVendorPins(client);
       toast.success(liveExisting ? "Pin updated" : "Pin location is live");
-      navigate("/VendorDashboard?tab=pins&account=" + account.id, { replace: true });
+      navigate(quick ? "/VendorQuickCheckIn?action=manage" : "/VendorDashboard?tab=pins&account=" + account.id, { replace: true });
     } catch (error) {
       toast.error(error.message);
     } finally {
@@ -322,15 +336,20 @@ export default function VendorPinPreview() {
   return (
     <div className="min-h-screen bg-[#FBFAF7] p-4 sm:p-6">
       <div className="max-w-5xl mx-auto space-y-4">
-        <Button variant="ghost" onClick={() => safeBack(navigate, "/VendorDashboard?tab=pins")} className="gap-2"><ArrowLeft className="h-4 w-4" /> Back</Button>
+        {!quick && <Button variant="ghost" onClick={() => safeBack(navigate, "/VendorDashboard?tab=pins")} className="gap-2"><ArrowLeft className="h-4 w-4" /> Back</Button>}
 
+        {quick && <header className="flex items-center justify-between gap-3">
+          <div className="min-w-0"><p className="truncate text-sm font-semibold text-teal-700">{account.business_name}</p>
+          <h1 className="truncate text-xl font-bold text-[#204947]">{pin.pin_name}</h1></div>
+          <Button variant="ghost" onClick={() => navigate("/VendorQuickCheckIn?action=manage", { replace:true })}>Cancel</Button>
+        </header>}
         <Card className="rounded-3xl overflow-hidden">
-          <CardHeader className="bg-[#5DADA5] text-white">
+          {!quick && <CardHeader className="bg-[#5DADA5] text-white">
             <CardTitle className="flex items-center gap-2"><MapPin className="h-5 w-5" /> Preview Pin: {pin?.pin_name || "Truck Pin"}</CardTitle>
             <p className="text-sm text-white/80">Move the pin within 350 feet of {latestCheckIn ? "the saved stop" : "your GPS location"}, then choose a closing time.</p>
-          </CardHeader>
+          </CardHeader>}
           <CardContent className="p-0">
-            <div className="h-[420px] bg-slate-100">
+            <div className={quick ? "h-[clamp(170px,30dvh,300px)] bg-slate-100" : "h-[420px] bg-slate-100"}>
               {gpsLocation && pinLocation ? (
                 <div className="relative h-full w-full">
                   <MapContainer center={pinLocation} zoom={19} className="h-full w-full" scrollWheelZoom>
@@ -356,7 +375,12 @@ export default function VendorPinPreview() {
 
         <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
           <Card className="rounded-3xl"><CardContent className="p-5 space-y-3">
-            <div className="rounded-xl border border-[#2C4F4E]/10 bg-[#FBFAF7] p-3 space-y-3">
+            {quick ? <div className="space-y-1.5">
+              <label htmlFor="quickAddress" className="text-sm font-semibold text-[#204947]">Location customers will see</label>
+              <Input id="quickAddress" value={displayAddress} placeholder={reverseGeocoding ? "Looking up address…" : "Venue or street address"}
+                onChange={event => { setDisplayAddress(event.target.value); manuallyEdited.current = true; setDisplayAddressEdited(true); }} />
+              <p className="text-xs text-slate-600">Check your exact pin. Drag up to 350 feet to adjust.</p>
+            </div> : <><div className="rounded-xl border border-[#2C4F4E]/10 bg-[#FBFAF7] p-3 space-y-3">
               <div className="space-y-0.5">
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Suggested Address</p>
                 <p className="text-sm text-slate-700">
@@ -368,7 +392,7 @@ export default function VendorPinPreview() {
                 <p className="text-sm font-semibold text-[#2C4F4E]">Public Display Location</p>
                 <Input
                   value={displayAddress}
-                  onChange={(e) => { setDisplayAddress(e.target.value); setDisplayAddressEdited(true); }}
+                  onChange={(e) => { setDisplayAddress(e.target.value); manuallyEdited.current = true; setDisplayAddressEdited(true); }}
                   placeholder="e.g. Main Street Market, Parking Lot B, Front Gate"
                 />
                 <p className="text-xs text-slate-500">This is what customers will see. Directions still use the map pin.</p>
@@ -403,18 +427,18 @@ export default function VendorPinPreview() {
                   <Button type="button" variant={selectedAnimation === "bounce" ? "default" : "outline"} onClick={() => setSelectedAnimation("bounce")} className="rounded-xl">Bouncing icon</Button>
                 </div>
               )}
-            </div>}
+            </div>}</>}
           </CardContent></Card>
 
           <Card className="rounded-3xl"><CardContent className="p-5 space-y-4">
             <div>
-              <p className="text-sm font-semibold text-[#2C4F4E]">Time slot</p>
-              <p className="text-xs text-muted-foreground">{validation ? "Select a valid closing time." : "Closes at " + endTime}</p>
+              <p className="text-base font-bold text-[#2C4F4E]">{quick && !validation ? "Now – " + endTime : "Time slot"}</p>
+              {!quick && <p className="text-xs text-muted-foreground">{validation ? "Select a valid closing time." : "Closes at " + endTime}</p>}
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className={quick ? "grid grid-cols-4 gap-1" : "grid grid-cols-2 gap-2"}>
               {TIME_SLOTS.filter(slot => !isFree || (slot.hours <= 4 && (!latestCheckIn || originalStart + slot.hours * 3600000 > now))).map((slot) => (
                 <Button key={slot.hours} type="button" variant={selectedHours === slot.hours ? "default" : "outline"} onClick={() => setSelectedHours(slot.hours)} className="rounded-xl">
-                  {slot.label}
+                  {quick ? slot.hours + " hr" : slot.label}
                 </Button>
               ))}
               <Button
@@ -423,23 +447,22 @@ export default function VendorPinPreview() {
                 onClick={() => {
                   setSelectedHours("custom");
                   if (!customEndTime) {
-                    const defaultEnd = new Date(Date.now() + 4 * 60 * 60 * 1000);
-                    setCustomEndTime(`${String(defaultEnd.getHours()).padStart(2, "0")}:${String(defaultEnd.getMinutes()).padStart(2, "0")}`);
+                    setFixedEnd(Math.floor(((isFree && latestCheckIn ? originalStart : Date.now()) + 4 * HOUR) / 60000) * 60000);
                   }
                 }}
-                className="rounded-xl col-span-2"
+                className={quick ? "rounded-xl col-span-4" : "rounded-xl col-span-2"}
               >
                 Custom end time
               </Button>
             </div>
             {selectedHours === "custom" && (
-              <Input type="time" value={customEndTime} onChange={(e) => setCustomEndTime(e.target.value)} className="rounded-xl" />
+              <Input type="time" value={customEndTime} aria-label="Closing time" onChange={(e) => setFixedEnd(nextClosingTime(e.target.value, Date.now()))} className="rounded-xl" />
             )}
-            {isFree && <p className="text-sm text-slate-600">One stop per day. The four-hour limit includes pauses and starts at your original check-in.</p>}
+            {!quick && isFree && <p className="text-sm text-slate-600">One stop per day. The four-hour limit includes pauses and starts at your original check-in.</p>}
             <p className="text-xs text-slate-600">Customers will see this pin’s exact location and the public display address while you’re live.</p>
             {validation && <p role="alert" className="text-sm text-red-700">{validation}</p>}
-            <Button onClick={startCheckIn} disabled={saving || !pinLocation || !!validation || reverseGeocoding} className="w-full rounded-xl bg-[#F4A849] hover:bg-[#E39635] text-[#2C4F4E]">
-              {saving ? (isCurrentCheckIn(latestCheckIn) ? "Updating..." : "Going live...") : (isCurrentCheckIn(latestCheckIn) ? "Update Now" : "Confirm Live Pin")}
+            <Button onClick={startCheckIn} disabled={saving || !pinLocation || !!validation || reverseGeocoding || (quick && !displayAddress.trim())} className="w-full rounded-xl bg-[#F4A849] hover:bg-[#E39635] text-[#2C4F4E]">
+              {saving ? (isCurrentCheckIn(latestCheckIn) ? "Updating..." : "Going live...") : (isCurrentCheckIn(latestCheckIn) ? "Update Now" : quick ? "Confirm check-in" : "Confirm Live Pin")}
             </Button>
           </CardContent></Card>
         </div>
