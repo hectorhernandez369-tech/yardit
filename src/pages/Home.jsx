@@ -462,14 +462,14 @@ export default function HomePage({ mapboxPreview = false }) {
         const parsed = JSON.parse(saved);
         if (!isLegacySanFranciscoCenter(parsed)) return parsed;
       }
-    } catch (e) {}
+    } catch { /* Map preferences are optional when storage is unavailable. */ }
     return LINDSAY_PORTERVILLE_CENTER;
   };
   const getSavedZoom = () => {
     try {
       const saved = sessionStorage.getItem("yardit_last_map_zoom");
       if (saved) return parseInt(saved, 10);
-    } catch (e) {}
+    } catch { /* Map preferences are optional when storage is unavailable. */ }
     return 12;
   };
   const [mapCenter, setMapCenter] = useState(getSavedLocation);
@@ -1144,7 +1144,7 @@ export default function HomePage({ mapboxPreview = false }) {
           setMapZoom(14);
           hasCenteredOnUser.current = true;
         }
-        try {localStorage.setItem("yardit_last_map_center", JSON.stringify([newLoc.lat, newLoc.lng]));} catch (e) {}
+        try {localStorage.setItem("yardit_last_map_center", JSON.stringify([newLoc.lat, newLoc.lng]));} catch { /* Map preferences are optional when storage is unavailable. */ }
       },
       (error) => {
         if (error.code === error.PERMISSION_DENIED) {
@@ -1208,7 +1208,7 @@ export default function HomePage({ mapboxPreview = false }) {
       try {
         sessionStorage.setItem("yardit_last_map_center", JSON.stringify([center.lat, center.lng]));
         localStorage.setItem("yardit_last_map_center", JSON.stringify([center.lat, center.lng]));
-      } catch (e) {}
+      } catch { /* Map preferences are optional when storage is unavailable. */ }
     }
   }, []);
 
@@ -1216,7 +1216,7 @@ export default function HomePage({ mapboxPreview = false }) {
     setCurrentZoom(z);
     try {
       sessionStorage.setItem("yardit_last_map_zoom", z);
-    } catch (e) {}
+    } catch { /* Map preferences are optional when storage is unavailable. */ }
   }, []);
 
 
