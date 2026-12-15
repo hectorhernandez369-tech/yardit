@@ -1,10 +1,10 @@
-# Yardit Vendor · VR.E13
+# Yardit Vendor · VR.E14
 
-Internal Android companion for testing the home screen widget alongside Yardit. Android 8 or newer. No Play submission or production signing key. Version 0.3 uses a new internal signing identity. Remove only the earlier Yardit Vendor test app before installing.
+Internal Android companion for testing the home screen widget alongside Yardit. Android 8 or newer. No Play submission or production signing key. Version 0.4 uses the v0.3 signing identity and can update that installation.
 
 ## Phone test
 
-Open /VendorWidget in Chrome as a Yardit administrator. Install the signed package. In Yardit Vendor choose Connect to Yardit. Enter the six characters on the phone's approval page in Chrome. A connection lasts seven days and can be revoked at /VendorWidget. Choose your business, add the widget and select your hours. Check in should open a private GPS confirmation over the launcher. My stop controls the single active private stop. Verify the pin on the admin map and confirm it vanishes after ending. No public posting or plan usage.
+Open /VendorWidget in Chrome as a Yardit administrator. Install the signed package. Tap Choose business. Approve the existing Yardit login in Chrome. The package-specific return link opens the native picker. No phone code is needed. A connection lasts seven days and can be revoked at /VendorWidget. Choose your business, add the widget and select your hours. Check in should open a private GPS confirmation over the launcher. My stop controls the single active private stop. Verify the pin on the admin map and confirm it vanishes after ending. No public posting or plan usage.
 
 ## Build and verify
 

@@ -60,6 +60,9 @@ public final class WidgetAction extends Activity {
             done();return;
         }
         if (!"check".equals(op) && !"choose".equals(op) && !"manage".equals(op)){done();return;}
+        if(!prefs(this).contains("device")){
+            Device.connect(this,op);done();return;
+        }
         request("options",new JSONObject(),data -> options(data,op));
     }
     private AlertDialog dialog;
@@ -84,8 +87,13 @@ public final class WidgetAction extends Activity {
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
                     if(data.optBoolean("ok"))result.accept(data);
-                    else if(data.optBoolean("connect"))show(box("Connect this phone").setMessage("Approve this phone in Chrome, then tap the widget again.")
-                        .setPositiveButton("Connect",(d,i)->{Device.connect(this);done();}).setNegativeButton("Cancel",(d,i)->done()));
+                    else if(data.optBoolean("connect")){
+                        if(getIntent().getBooleanExtra("returned",false)){
+                            error("Yardit could not verify this login. Try Use Yardit login in Setup.");return;
+                        }
+                        prefs(this).edit().remove("business").remove("name").apply();
+                        Device.connect(this,getIntent().getAction());done();
+                    }
                     else error(data.optString("error","Could not confirm this change. Check My stop."));
                 });
             }catch(Exception e){runOnUiThread(()->error("Couldn’t reach Yardit. Check your connection and My stop before retrying."));}

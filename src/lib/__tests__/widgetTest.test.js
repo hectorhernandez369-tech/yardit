@@ -120,7 +120,21 @@ test("Device can only use authorized business identity, cannot pair itself or do
    ()=>({asServiceRole:{entities:{}}}),async()=>[{id:"allowed",name:"Store"}],async()=>admin,
    u=>u===admin,async(u,body,table,bundle,time,selected)=>({body:selected,status:200}),"","");
   const invoke=body=>handler(new Request("https://example.com",{method:"POST",headers:{"X-Widget-Device":"test"},body:JSON.stringify(body)}));
-  for(const action of ["pair","download","disconnect","status"]) assert.equal((await invoke({action})).status,403);
+  for(const action of ["authorize","pair","download","disconnect","status"]) assert.equal((await invoke({action})).status,403);
   assert.equal((await invoke({action:"start",businessId:"other"})).status,403);
   assert.deepEqual(await (await invoke({action:"start",businessId:"allowed",name:"wrong"})).json(),{id:"allowed",name:"Store"});
+});
+
+import {loginGrant} from "../../../base44/shared/widgetBusinesses.ts";
+test("Yardit sign-in authorizes only the requesting app with the local return value",async()=>{
+  const secret=crypto.randomUUID()+crypto.randomUUID();
+  const challenge=createHash("sha256").update(secret).digest("hex");
+  const grant=await loginGrant(challenge);
+  assert.equal(await loginGrant("bad"),null);
+  const records={VendorWidgetDevice:{filter:async q=>q.digest===grant.digest?[{tester:admin.id,expires:now+1}]:[]},User:{filter:async()=>[admin]}};
+  assert.equal(await deviceOwner(secret+grant.salt,records,now),admin);
+  assert.equal(await deviceOwner(secret,records,now),null);
+  assert.equal(await deviceOwner(secret+challenge,records,now),null);
+  assert.equal(await deviceOwner(crypto.randomUUID()+crypto.randomUUID()+grant.salt,records,now),null);
+  assert.equal(await deviceOwner(secret+grant.salt,records,now+1),null);
 });
