@@ -2,6 +2,7 @@
   "name": "VendorWidgetTestStop",
   "type": "object",
   "properties": {
+    "businessId": {"type":"string"}, "businessName": {"type":"string"},
     "tester": { "type": "string" },
     "status": { "type": "string", "enum": ["live", "paused"] },
     "lat": { "type": "number" },

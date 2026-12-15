@@ -38,7 +38,7 @@ export default function WidgetTestPin({ user, focus }) {
     <Popup>
       <div className="space-y-2 p-1 text-[#123F3C]">
         <div className="text-xs font-bold uppercase tracking-wider text-teal-700">Only you can see this</div>
-        <div className="text-lg font-bold">Vendor test pin</div>
+        <div className="text-lg font-bold">{stop.businessName || "Vendor test pin"}</div>
         <div>Here until {new Date(stop.end).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}</div>
         <Link to="/VendorQuickCheckIn?action=manage" className="inline-block py-2 font-bold underline">Manage my stop</Link>
       </div>

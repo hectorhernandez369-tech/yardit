@@ -3,10 +3,10 @@
   android:orientation="vertical" android:background="@drawable/panel" android:paddingHorizontal="12dp" android:paddingVertical="10dp">
   <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/yardit_mark" android:importantForAccessibility="no"/>
-    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Yardit" android:layout_marginStart="5dp"
-      android:textSize="19sp" android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1"/>
+    <TextView android:id="@+id/business" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Business ▾" android:ellipsize="end" android:layout_marginStart="5dp"
+      android:textSize="16sp" android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1"/>
     <TextView android:id="@+id/badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingHorizontal="9dp" android:paddingVertical="4dp"
-      android:background="@drawable/tag" android:text="VENDOR" android:letterSpacing="0.08" android:textSize="10sp" android:textStyle="bold" android:textColor="#D0F6EA"/>
+      android:background="@drawable/tag" android:text="SETUP" android:letterSpacing="0.08" android:textSize="10sp" android:textStyle="bold" android:textColor="#D0F6EA"/>
   </LinearLayout>
   <TextView android:id="@+id/summary" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
     android:paddingStart="3dp" android:text="Start now  ·  2 hours" android:textColor="#F6FFFC" android:textSize="16sp" android:fontFamily="sans-serif-medium" android:maxLines="1"

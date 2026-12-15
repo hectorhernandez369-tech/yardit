@@ -56,7 +56,7 @@ public class VendorWidgetTest {
         assertTrue(v.findViewById(R.id.h1).isClickable());
         capture(v, "widget-small.png",256,166);
         capture(display(), "widget.png",340,188);
-        assertEquals("VENDOR",label(v,R.id.badge));
+        assertEquals("SETUP",label(v,R.id.badge));
     }
     @Test public void upgradeCannotPublishOrResumeOldPractice() {
         prefs(c).edit().putBoolean("practice",true).putLong("end",System.currentTimeMillis()+StopPlan.HOUR)
@@ -68,22 +68,20 @@ public class VendorWidgetTest {
         assertNull(shadowOf((android.app.Application)c).getNextStartedActivity());
         assertEquals("Check in",label(display(),R.id.primary));
     }
-    @Test public void everyPresetUsesTheYarditRoute() {
-        for(int n=1;n<=4;n++) {
-            new VendorWidget().onReceive(c,new Intent("duration").putExtra(HOURS,n));
-            assertEquals("https://yardit.app/VendorQuickCheckIn?hours="+n,shadowOf(run("check")).getNextStartedActivity().getDataString());
-        }
-        assertEquals("https://yardit.app/",shadowOf(run("map")).getNextStartedActivity().getDataString());
+    @Test public void pickerAndSavedBusiness() {
+        View v=display();
+        assertEquals("Choose business ▾",label(v,R.id.business));
+        v.findViewById(R.id.header).performClick();
+        assertEquals("choose",shadowOf((android.app.Application)c).getNextStartedActivity().getAction());
+        prefs(c).edit().putString("name","Cafe").apply();
+        assertEquals("Cafe ▾",label(display(),R.id.business));
     }
-    @Test public void opensOnlyYardit() {
-        prefs(c).edit().putInt(HOURS,4).apply();
-        WidgetAction action = run("check");
-        Intent launched = shadowOf(action).getNextStartedActivity();
-        assertEquals("https",launched.getData().getScheme());
-        assertEquals("yardit.app",launched.getData().getHost());
-        assertEquals("/VendorQuickCheckIn",launched.getData().getPath());
-        assertEquals("hours=4",launched.getData().getQuery());
-        assertEquals("action=manage",shadowOf(run("manage")).getNextStartedActivity().getData().getQuery());
+    @Test public void presetChoicesStayOnHomeScreen() {
+        for(int i=1;i<=4;i++){
+            new VendorWidget().onReceive(c,new Intent("duration").putExtra(HOURS,i));
+            assertEquals(i,plan(c).hours);
+            assertNull(shadowOf((android.app.Application)c).getNextStartedActivity());
+        }
     }
     @Test public void exactTimeDoesNotRollOverOrExceedLimit() {
         long t = Instant.parse("2026-12-19T07:15:00Z").toEpochMilli();
@@ -107,7 +105,7 @@ public class VendorWidgetTest {
         assertTrue(ShadowAlertDialog.getLatestAlertDialog() instanceof android.app.TimePickerDialog);
         long end = System.currentTimeMillis() + StopPlan.HOUR;
         prefs(c).edit().putLong(FIXED,end).apply();
-        assertEquals("endAt=" + end, shadowOf(run("check")).getNextStartedActivity().getData().getQuery());
+        assertEquals("endAt=" + end, plan(c).query());
     }
     @Test public void launcher() throws Exception {
         SetupActivity activity = Robolectric.buildActivity(SetupActivity.class).setup().get();
