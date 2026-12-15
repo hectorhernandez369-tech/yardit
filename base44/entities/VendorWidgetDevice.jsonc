@@ -1,0 +1,6 @@
+{
+  "name":"VendorWidgetDevice","type":"object",
+  "properties":{"tester":{"type":"string"},"digest":{"type":"string"},"expires":{"type":"number"}},
+  "required":["tester","digest","expires"],
+  "rls":{"create":false,"read":false,"update":false,"delete":false}
+}

@@ -3,10 +3,10 @@
 const hour = 3600000;
 const fail = (error, status = 400) => ({ status, body: { error } });
 const ok = (values) => ({ status: 200, body: { ok: true, ...values } });
-const present = ({ id, status, lat, lng, start, end }) => ({ id, status, lat, lng, start, end });
+const present = ({ id, status, lat, lng, start, end, businessId, businessName }) => ({ id, status, lat, lng, start, end, businessId, businessName });
 export const widgetAdmin = user => Boolean(user?.id && ["master", "super_master", "admin"].includes(user.role));
 
-export async function widgetAction(user, body, records, bundle, now = Date.now()) {
+export async function widgetAction(user, body, records, bundle, now = Date.now(), business = null) {
   if (!widgetAdmin(user)) return fail("Sign in with a Yardit administrator account.", 403);
   const action = body?.action;
   if (action === "download") return ok({ apk: bundle.apk, digest: bundle.digest });
@@ -30,7 +30,7 @@ export async function widgetAction(user, body, records, bundle, now = Date.now()
     const end = hours != null ? now + hours * hour : endAt;
     if (!Number.isSafeInteger(end) || end <= now || end > now + 4 * hour)
       return fail("Choose a future closing time within four hours.");
-    const saved = await records.create({ ...owner, status: "live", lat, lng, start: now, end });
+    const saved = await records.create({ ...owner, ...(business ? {businessId:business.id,businessName:business.name} : {}), status: "live", lat, lng, start: now, end });
     // Converge on one record if the same phone submitted twice from different tabs.
     const candidates = (await list()).filter(row => row.end > now);
     const winner = candidates[0] || saved;

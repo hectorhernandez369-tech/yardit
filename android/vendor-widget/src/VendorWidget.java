@@ -35,8 +35,11 @@ public final class VendorWidget extends AppWidgetProvider {
         String summary = plan.timed() ? (plan.valid(now) ? "Now until " + clock(c, plan.fixedEnd) : "Choose a new closing time")
             : "Start now  ·  " + plan.hours + (plan.hours == 1 ? " hour" : " hours");
         v.setTextViewText(R.id.summary, summary);
-        v.setContentDescription(R.id.header, "Yardit widget settings");
-        v.setOnClickPendingIntent(R.id.header, PendingIntent.getActivity(c, 1, new Intent(c, SetupActivity.class)
+        String business = prefs(c).getString("name","Choose business");
+        v.setTextViewText(R.id.business,business+" ▾");
+        v.setContentDescription(R.id.header, business + ", change business");
+        v.setOnClickPendingIntent(R.id.header, action(c,"choose"));
+        v.setOnClickPendingIntent(R.id.badge, PendingIntent.getActivity(c, 1, new Intent(c, SetupActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), FLAGS));
         for (int i = 0; i < PRESETS.length; i++) {
             boolean selected = plan.timed() ? i == 4 : i + 1 == plan.hours;

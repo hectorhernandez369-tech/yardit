@@ -63,12 +63,14 @@ public final class SetupActivity extends Activity implements SharedPreferences.O
         setContentView(scroll);
         line(root,"YARDIT   /   ANDROID TEST",12,true,0).setLetterSpacing(0.08f);
         line(root,"Quick check-in",29,true,7);
-        line(root,"Choose your hours or tap Until… to pick a closing time.",16,false,6);
+        line(root,"Connect this phone once, then select your business above the hour buttons.",16,false,6);
         preview = new FrameLayout(this);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, dp(194));
         layout.topMargin = dp(21);
         root.addView(preview,layout);
-        line(root,"Check in opens Yardit. Sign in, allow location access and review the pin before confirming. My stop lets you pause, resume or end it.",15,false,18);
+        line(root,"Approve this phone in Chrome with your Yardit admin account. Return here and tap Choose business. Test pins stay private.",15,false,18);
+        button(root,"Connect to Yardit",true,v -> Device.connect(this));
+        button(root,"Choose business",false,v -> startActivity(new android.content.Intent(this,WidgetAction.class).setAction("choose")));
         button(root,"Add to home screen",true, v -> {
             AppWidgetManager m = AppWidgetManager.getInstance(this);
             if (!m.isRequestPinAppWidgetSupported() ||
@@ -77,7 +79,7 @@ public final class SetupActivity extends Activity implements SharedPreferences.O
             }
         });
         button(root,"Open Yardit map",false, v -> startActivity(new android.content.Intent(this, WidgetAction.class).setAction("map")));
-        line(root,"Use a public location for testing. Tap the Yardit heading to come back here.",13,false,20);
+        line(root,"Use a public location for testing. Tap SETUP to come back here.",13,false,20);
         show();
     }
     @Override protected void onResume() {

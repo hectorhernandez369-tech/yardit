@@ -92,5 +92,35 @@ test("No public table or public action is used and all direct data access is clo
   const schema=JSON.parse(readFileSync(new URL("../../../base44/entities/VendorWidgetTestStop.jsonc",import.meta.url)));
   assert.deepEqual(schema.rls,{create:false,read:false,update:false,delete:false});
   const code=readFileSync(new URL("../../../base44/functions/vendorWidget/entry.ts",import.meta.url),"utf8");
-  assert.deepEqual(code.match(/entities\.\w+/g),["entities.VendorWidgetTestStop"]);
+  assert.deepEqual(code.match(/entities\.\w+/g),["entities.VendorWidgetDevice","entities.VendorWidgetTestStop"]);
+});
+
+import { businesses, deviceOwner } from "../../../base44/shared/widgetBusinesses.ts";
+test("Widget offers owned and accepted businesses only",async()=>{
+  const user={id:"a",email:"a@example.com"};
+  const org={owner_user_id:"b",business_name:"Cafe"};
+  const entities={
+    VendorAccount:{filter:async()=>[{...org,id:"one",owner_user_id:"a"}, {...org,id:"two"}, {...org,id:"three"}, {...org,id:"four",owner_user_id:"a",is_active:false}]},
+    VendorAuthorizedUser:{filter:async()=>[{vendor_account_id:"two",status:"accepted",created_by_id:"b"}]}
+  };
+  assert.deepEqual((await businesses(user,entities)).map(b=>b.id),["one","two"]);
+});
+test("A device must match an active admin connection",async()=>{
+  const secret=crypto.randomUUID()+crypto.randomUUID();
+  const digest=createHash("sha256").update(secret).digest("hex");
+  const records={VendorWidgetDevice:{filter:async q=>q.digest===digest?[{tester:admin.id,expires:now+1}]:[]},User:{filter:async()=>[admin]}};
+  assert.equal(await deviceOwner(secret,records,now),admin);
+  assert.equal(await deviceOwner(secret,records,now+1),null);
+  assert.equal(await deviceOwner(crypto.randomUUID()+crypto.randomUUID(),records,now),null);
+});
+test("Device can only use authorized business identity, cannot pair itself or download",async()=>{
+  const code=readFileSync(new URL("../../../base44/functions/vendorWidget/entry.ts",import.meta.url),"utf8");
+  const handler=Function("createClientFromRequest","businesses","deviceOwner","widgetAdmin","widgetAction","apk","digest",
+   code.replace(/^import .*$/gm,"").replace("export default","return"))(
+   ()=>({asServiceRole:{entities:{}}}),async()=>[{id:"allowed",name:"Store"}],async()=>admin,
+   u=>u===admin,async(u,body,table,bundle,time,selected)=>({body:selected,status:200}),"","");
+  const invoke=body=>handler(new Request("https://example.com",{method:"POST",headers:{"X-Widget-Device":"test"},body:JSON.stringify(body)}));
+  for(const action of ["pair","download","disconnect","status"]) assert.equal((await invoke({action})).status,403);
+  assert.equal((await invoke({action:"start",businessId:"other"})).status,403);
+  assert.deepEqual(await (await invoke({action:"start",businessId:"allowed",name:"wrong"})).json(),{id:"allowed",name:"Store"});
 });
