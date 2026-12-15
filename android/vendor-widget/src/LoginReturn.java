@@ -30,18 +30,17 @@ public final class LoginReturn extends Activity {
         String credential=pending+salt;
         new Thread(()->{
             try {
-                JSONObject result=Device.sendWith(credential,new JSONObject().put("action","options"));
+                JSONObject result=Device.loadLogin(credential);
                 runOnUiThread(()->{
                     if(isFinishing()||isDestroyed())return;
                     if(!challenge.equals(settings.getString("challenge",""))){finish();return;}
                     if(!result.optBoolean("ok") || result.optJSONArray("businesses")==null){
                         fail("Yardit could not load your businesses. Retry from the login page.");return;
                     }
-                    String op=settings.getString("pendingOp","choose");
-                    settings.edit().putString("businesses",result.optJSONArray("businesses").toString()).putBoolean("expanded",true).putString("device",credential).remove("pending").remove("challenge")
-                        .remove("deadline").remove("pendingOp").remove("name").remove("business").commit();
+                    clearFix();
+                    settings.edit().clear().putString("device",credential).commit();
+                    WidgetSync.apply(this,result,true);
                     refresh(this);
-                    if(!"choose".equals(op)) startActivity(new Intent(this,WidgetAction.class).setAction(op).putExtra("returned",true));
                     finish();
                 });
             }catch(Exception e){runOnUiThread(()->fail("Check your connection, then tap Return to widget again."));}
