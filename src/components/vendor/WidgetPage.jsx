@@ -160,7 +160,7 @@ export default function WidgetPage({ install = false }) {
       {!user?.id ? <><p>Sign in with your Yardit administrator account to test the widget.</p>
         <button className={button} onClick={() => navigateToLogin(window.location.href)}>Sign in to Yardit</button></> :
         !widgetAdmin(user) ? <p role="alert">This test is available to Yardit administrators only.</p> :
-        install ? <WidgetDownload/> : <Session key={user.id+search} user={user} search={search}/>}
+        install ? <WidgetDownload user={user}/> : <Session key={user.id+search} user={user} search={search}/>}
       <Link to="/" className="block py-3 text-center text-sm font-bold underline">Back to Yardit</Link>
     </div>
   </main>;

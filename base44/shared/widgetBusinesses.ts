@@ -13,10 +13,20 @@ export async function businesses(user, entities) {
   const choices = allowed.map(a=>({id:a.id,name:a.business_name || a.vendor_display_name || "Vendor"}));
   return choices.length ? choices : [{id:"private-test",name:"Private test business"}];
 }
-export async function deviceOwner(secret, entities, now) {
-  if(!/^[a-f0-9-]{72}$/.test(secret)) return null;
+async function hash(secret) {
   const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(secret));
-  const digest=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
+  return Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,"0")).join("");
+}
+
+export async function loginGrant(challenge) {
+  if(typeof challenge!=="string" || !/^[a-f0-9]{64}$/.test(challenge)) return null;
+  const salt=await hash(crypto.randomUUID()+crypto.randomUUID());
+  return {salt,digest:await hash(challenge+salt)};
+}
+
+export async function deviceOwner(secret, entities, now) {
+  if(!/^[a-f0-9-]{72}([a-f0-9]{64})?$/.test(secret)) return null;
+  const digest=secret.length===72 ? await hash(secret) : await hash(await hash(secret.slice(0,72))+secret.slice(72));
   const devices=await entities.VendorWidgetDevice.filter({digest});
   if(devices.length!==1 || !(devices[0].expires>now))return null;
   const [user]=await entities.User.filter({id:devices[0].tester});

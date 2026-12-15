@@ -37,7 +37,7 @@ export async function downloadPackage() {
   }
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.android.package-archive" }));
-  link.download = "Yardit_Vendor_0.3.apk";
+  link.download = "Yardit_Vendor_0.4.apk";
   document.body.appendChild(link);
   link.click();
   link.remove();
