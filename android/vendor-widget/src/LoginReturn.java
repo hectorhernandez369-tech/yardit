@@ -38,10 +38,10 @@ public final class LoginReturn extends Activity {
                         fail("Yardit could not load your businesses. Retry from the login page.");return;
                     }
                     String op=settings.getString("pendingOp","choose");
-                    settings.edit().putString("device",credential).remove("pending").remove("challenge")
+                    settings.edit().putString("businesses",result.optJSONArray("businesses").toString()).putBoolean("expanded",true).putString("device",credential).remove("pending").remove("challenge")
                         .remove("deadline").remove("pendingOp").remove("name").remove("business").commit();
                     refresh(this);
-                    startActivity(new Intent(this,WidgetAction.class).setAction(op).putExtra("returned",true));
+                    if(!"choose".equals(op)) startActivity(new Intent(this,WidgetAction.class).setAction(op).putExtra("returned",true));
                     finish();
                 });
             }catch(Exception e){runOnUiThread(()->fail("Check your connection, then tap Return to widget again."));}

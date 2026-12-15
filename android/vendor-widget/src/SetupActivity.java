@@ -63,12 +63,12 @@ public final class SetupActivity extends Activity implements SharedPreferences.O
         setContentView(scroll);
         line(root,"YARDIT   /   ANDROID TEST",12,true,0).setLetterSpacing(0.08f);
         line(root,"Quick check-in",29,true,7);
-        line(root,"Tap the business name above the hour buttons to switch businesses.",16,false,6);
+        line(root,"Tap the business name on the home screen to expand the list.",16,false,6);
         preview = new FrameLayout(this);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, dp(194));
         layout.topMargin = dp(21);
         root.addView(preview,layout);
-        line(root,"Use your Yardit admin login in Chrome. Choose your business when the list opens. Test pins stay private.",15,false,18);
+        line(root,"Use your Yardit admin login in Chrome. Your businesses will appear inside the widget. Test pins stay private.",15,false,18);
         button(root,"Use Yardit login",true,v -> Device.connect(this));
         button(root,"Choose business",false,v -> startActivity(new android.content.Intent(this,WidgetAction.class).setAction("choose")));
         button(root,"Add to home screen",true, v -> {

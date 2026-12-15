@@ -8,6 +8,14 @@
     <TextView android:id="@+id/badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingHorizontal="9dp" android:paddingVertical="4dp"
       android:background="@drawable/tag" android:text="SETUP" android:letterSpacing="0.08" android:textSize="10sp" android:textStyle="bold" android:textColor="#D0F6EA"/>
   </LinearLayout>
+  <LinearLayout android:id="@+id/business_list" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+    <TextView android:id="@+id/business_row_0" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/business_row_1" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/business_row_2" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/business_row_3" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/business_row_4" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/business_next" android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center" android:textColor="#D0F6EA" android:text="Next businesses ▾"/>
+  </LinearLayout>
   <TextView android:id="@+id/summary" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
     android:paddingStart="3dp" android:text="Start now  ·  2 hours" android:textColor="#F6FFFC" android:textSize="16sp" android:fontFamily="sans-serif-medium" android:maxLines="1"
     android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="17sp" android:autoSizeStepGranularity="1sp" />
@@ -18,7 +26,7 @@
     <TextView android:id="@+id/h4" style="@style/Pick" android:text="4h"/>
     <TextView android:id="@+id/until" style="@style/Pick" android:text="Until…" android:layout_weight="1.55" android:contentDescription="Choose closing time"/>
   </LinearLayout>
-  <LinearLayout android:layout_width="match_parent" android:layout_height="47dp" android:layout_marginTop="7dp" android:orientation="horizontal">
+  <LinearLayout android:id="@+id/actions" android:layout_width="match_parent" android:layout_height="47dp" android:layout_marginTop="7dp" android:orientation="horizontal">
     <TextView android:id="@+id/primary" style="@style/Pick" android:layout_weight="1.55" android:background="@drawable/amber" android:text="Check in" android:textColor="#123F3C" android:textStyle="bold" android:autoSizeMaxTextSize="17sp"/>
     <TextView android:id="@+id/secondary" style="@style/Pick" android:text="My stop" android:autoSizeMaxTextSize="15sp"/>
   </LinearLayout>
