@@ -10,14 +10,6 @@ import org.json.*;
 import static app.yardit.vendorpilot.VendorWidget.*;
 
 final class Device {
-    static synchronized String key(Context c) {
-        String key=prefs(c).getString("device",null);
-        if(key==null) {
-            key=UUID.randomUUID().toString()+UUID.randomUUID();
-            prefs(c).edit().putString("device",key).commit();
-        }
-        return key;
-    }
     static void connect(Activity a) { connect(a,"choose"); }
     static void connect(Activity a,String op) {
         try {
@@ -33,14 +25,17 @@ final class Device {
             catch(ActivityNotFoundException e){ a.startActivity(Intent.createChooser(launch.setPackage(null),"Open in browser")); }
         } catch(Exception e){android.widget.Toast.makeText(a,"Open Chrome to sign in to Yardit.",1).show();}
     }
-    static JSONObject send(Context c,JSONObject body) throws Exception {
-        return sendWith(key(c),body);
-    }
     static JSONObject sendWith(String credential,JSONObject body) throws Exception {
+        return request(credential,body,3000,5500);
+    }
+    static JSONObject loadLogin(String credential) throws Exception {
+        return request(credential,new JSONObject().put("action","options"),10000,18000);
+    }
+    private static JSONObject request(String credential,JSONObject body,int connectTimeout,int readTimeout) throws Exception {
         HttpURLConnection conn=(HttpURLConnection)new URL("https://yardit.app/api/apps/690f554506edf795e5d84121/functions/vendorWidget").openConnection();
         try {
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(10000);conn.setReadTimeout(18000);
+            conn.setConnectTimeout(connectTimeout);conn.setReadTimeout(readTimeout);
             conn.setRequestMethod("POST");conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type","application/json");
             conn.setRequestProperty("X-Widget-Device",credential);
