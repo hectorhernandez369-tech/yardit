@@ -1,10 +1,14 @@
-# Yardit Vendor · VR.E14
+# Yardit Vendor · VR.E23
 
-Internal Android companion for testing the home screen widget alongside Yardit. Android 8 or newer. No Play submission or production signing key. Version 0.4 uses the v0.3 signing identity and can update that installation.
+Internal Android companion for testing the home screen widget alongside Yardit. Android 8 or newer. Version 0.6 uses the same test signing identity as 0.5. This is a private admin trial with no Play submission, public check-in or plan usage.
 
 ## Phone test
 
-Open /VendorWidget in Chrome as a Yardit administrator. Install the signed package. Tap Choose business. Approve the existing Yardit login in Chrome. The package-specific return link opens the native picker. No phone code is needed. A connection lasts seven days and can be revoked at /VendorWidget. Choose your business, add the widget and select your hours. Check in should open a private GPS confirmation over the launcher. My stop controls the single active private stop. Verify the pin on the admin map and confirm it vanishes after ending. No public posting or plan usage.
+Open https://yardit.app/VendorWidget in Chrome as a Yardit administrator. Install the signed update over the existing app. Confirm that your business selection and login survive the update. For a new installation, add Yardit Vendor to your home screen and use your Yardit login. Chrome approval lasts seven days and can be revoked on the download page.
+
+On the home screen, tap the business name to switch businesses. Choose one to four hours or use Until for a custom closing time. Tap Check in. If prompted, allow precise location while using the app. The location service stops after a usable reading, cancellation or a 25-second timeout. The widget keeps that reading in memory pending confirmation. It requests no always-on access. Verify that Cancel creates no pin. Repeat and tap Confirm pin within 90 seconds. The widget should show Checked in only after Yardit responds.
+
+Verify the private pin on your admin map. From the widget, pause, resume and end the stop. Verify the pin hides, returns and disappears respectively. Try turning off GPS, denying precision and testing offline. Sync after a lost connection to retrieve the actual stop before trying again. These everyday actions should never launch a Yardit page. Sign-in, Android permission settings and the optional Setup button are separate.
 
 ## Build and verify
 

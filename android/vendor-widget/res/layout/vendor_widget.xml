@@ -1,32 +1,32 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
   android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
   android:orientation="vertical" android:background="@drawable/panel" android:paddingHorizontal="12dp" android:paddingVertical="10dp">
-  <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+  <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:orientation="horizontal">
     <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/yardit_mark" android:importantForAccessibility="no"/>
     <TextView android:id="@+id/business" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Business ▾" android:ellipsize="end" android:layout_marginStart="5dp"
       android:textSize="16sp" android:textColor="#FFFFFF" android:textStyle="bold" android:maxLines="1"/>
     <TextView android:id="@+id/badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:paddingHorizontal="9dp" android:paddingVertical="4dp"
       android:background="@drawable/tag" android:text="SETUP" android:letterSpacing="0.08" android:textSize="10sp" android:textStyle="bold" android:textColor="#D0F6EA"/>
   </LinearLayout>
-  <LinearLayout android:id="@+id/business_list" android:visibility="gone" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-    <TextView android:id="@+id/business_row_0" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
-    <TextView android:id="@+id/business_row_1" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
-    <TextView android:id="@+id/business_row_2" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
-    <TextView android:id="@+id/business_row_3" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
-    <TextView android:id="@+id/business_row_4" android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:paddingStart="8dp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
-    <TextView android:id="@+id/business_next" android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center" android:textColor="#D0F6EA" android:text="Next businesses ▾"/>
+  <LinearLayout android:id="@+id/business_list" android:visibility="gone" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
+    <TextView android:id="@+id/business_row_0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:paddingStart="8dp" android:layout_marginTop="2dp" android:textSize="14sp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/business_row_1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:paddingStart="8dp" android:layout_marginTop="2dp" android:textSize="14sp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/business_row_2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:paddingStart="8dp" android:layout_marginTop="2dp" android:textSize="14sp" android:textColor="#FFFFFF" android:background="@drawable/chip" android:maxLines="1" android:ellipsize="end"/>
+    <TextView android:id="@+id/business_next" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:textColor="#D0F6EA" android:text="Next businesses ▾"/>
   </LinearLayout>
   <TextView android:id="@+id/summary" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
     android:paddingStart="3dp" android:text="Start now  ·  2 hours" android:textColor="#F6FFFC" android:textSize="16sp" android:fontFamily="sans-serif-medium" android:maxLines="1"
     android:autoSizeTextType="uniform" android:autoSizeMinTextSize="11sp" android:autoSizeMaxTextSize="17sp" android:autoSizeStepGranularity="1sp" />
-  <LinearLayout android:id="@+id/choices" android:layout_width="match_parent" android:layout_height="41dp" android:orientation="horizontal">
+  <LinearLayout android:id="@+id/choices" android:layout_width="match_parent" android:layout_height="39dp" android:orientation="horizontal">
     <TextView android:id="@+id/h1" style="@style/Pick" android:text="1h" />
     <TextView android:id="@+id/h2" style="@style/Pick" android:text="2h" android:background="@drawable/picked" android:textColor="#123F3C"/>
     <TextView android:id="@+id/h3" style="@style/Pick" android:text="3h"/>
     <TextView android:id="@+id/h4" style="@style/Pick" android:text="4h"/>
     <TextView android:id="@+id/until" style="@style/Pick" android:text="Until…" android:layout_weight="1.55" android:contentDescription="Choose closing time"/>
   </LinearLayout>
-  <LinearLayout android:id="@+id/actions" android:layout_width="match_parent" android:layout_height="47dp" android:layout_marginTop="7dp" android:orientation="horizontal">
+  <TextView android:id="@+id/detail" android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:layout_marginBottom="3dp" android:paddingStart="3dp" android:visibility="gone" android:textColor="#C2EEE4" android:textSize="13sp" android:maxLines="1" android:ellipsize="end" />
+  <LinearLayout android:id="@+id/actions" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="5dp" android:orientation="horizontal">
     <TextView android:id="@+id/primary" style="@style/Pick" android:layout_weight="1.55" android:background="@drawable/amber" android:text="Check in" android:textColor="#123F3C" android:textStyle="bold" android:autoSizeMaxTextSize="17sp"/>
     <TextView android:id="@+id/secondary" style="@style/Pick" android:text="My stop" android:autoSizeMaxTextSize="15sp"/>
   </LinearLayout>
