@@ -12,6 +12,7 @@ export const ADMIN_CAPABILITY_SECTIONS = [
   {
     title: "ADMIN MANAGEMENT",
     permissions: [
+      { key: "vendors.flyers", label: "Issue vendor flyer codes", description: "Prepare free vendor profiles and manage your own invitation codes." },
       { key: "admin.invite", label: "Invite Admins", description: "Allows admin to invite new employee admins." },
       { key: "admin.profiles.edit", label: "Edit Admin Profiles", description: "Allows admin to edit employee admin profile details." },
       { key: "admin.deactivate", label: "Deactivate Admins", description: "Allows admin to deactivate employee admin accounts." },

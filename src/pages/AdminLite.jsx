@@ -132,6 +132,7 @@ export default function AdminLitePage() {
         await base44.entities.AdminProfile.update(adminProfile.id, { last_login_at: new Date().toISOString() });
 
         currentUser.role = adminProfile.role_label;
+        currentUser.canIssueVendorFlyers = (adminProfile.capabilities || []).includes("vendors.flyers");
         currentUser.isAdmin = true;
         setUser(currentUser);
 

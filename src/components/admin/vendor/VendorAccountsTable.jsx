@@ -11,6 +11,7 @@ import { useNavigate } from "react-router-dom";
 import VendorPromoModal from "./promos/VendorPromoModal";
 import VendorActivePromos from "./promos/VendorActivePromos";
 import AdminCreateVendorModal from "./AdminCreateVendorModal";
+import VendorFlyers from "./flyer/VendorFlyers";
 import FieldVendorSignupModal from "./FieldVendorSignupModal";
 import AdminEditVendorModal from "./AdminEditVendorModal";
 import {
@@ -126,6 +127,7 @@ export default function VendorAccountsTable({ user }) {
 
   return (
     <div className="mt-4 space-y-4">
+      {(isMasterAdmin || user?.canIssueVendorFlyers) && <VendorFlyers user={user} />}
       <div className="flex items-center gap-3 flex-wrap">
         <div className="relative max-w-sm flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -154,7 +156,7 @@ export default function VendorAccountsTable({ user }) {
               onClick={() => setShowFieldSignup(true)}
               className="gap-1.5 bg-[#F4A849] text-[#2C4F4E] hover:bg-[#E39635] font-bold"
             >
-              <Zap className="w-3.5 h-3.5" /> Field Vendor Signup
+              <Zap className="w-3.5 h-3.5" /> Live Pin Demo
             </Button>
             <Button
               size="sm"

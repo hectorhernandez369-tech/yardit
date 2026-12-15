@@ -1,0 +1,108 @@
+{
+  "name": "VendorFlyerInvite",
+  "type": "object",
+  "properties": {
+    "owner_email": {
+      "type": "string"
+    },
+    "business_name": {
+      "type": "string"
+    },
+    "business_category": {
+      "type": "string"
+    },
+    "phone": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "business_city": {
+      "type": "string"
+    },
+    "website": {
+      "type": "string"
+    },
+    "issued_by": {
+      "type": "string"
+    },
+    "last_issued_by": {
+      "type": "string"
+    },
+    "issued_at": {
+      "type": "number"
+    },
+    "expires_at": {
+      "type": "number"
+    },
+    "digest": {
+      "type": "string"
+    },
+    "retired": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "revision": {
+      "type": "number"
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "claiming",
+        "claimed"
+      ]
+    },
+    "claim_id": {
+      "type": "string"
+    },
+    "claimed_by": {
+      "type": "string"
+    },
+    "claimed_at": {
+      "type": "number"
+    },
+    "account_id": {
+      "type": "string"
+    },
+    "lock_until": {
+      "type": "number"
+    },
+    "window_start": {
+      "type": "number"
+    },
+    "failures": {
+      "type": "number"
+    },
+    "ref": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "owner_email",
+    "business_name",
+    "business_category",
+    "issued_by",
+    "issued_at",
+    "expires_at",
+    "revision",
+    "state",
+    "ref"
+  ],
+  "rls": {
+    "create": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "read": false,
+    "update": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "delete": false
+  }
+}
