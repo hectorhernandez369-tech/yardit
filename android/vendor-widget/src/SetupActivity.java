@@ -63,14 +63,18 @@ public final class SetupActivity extends Activity implements SharedPreferences.O
         setContentView(scroll);
         line(root,"YARDIT   /   ANDROID TEST",12,true,0).setLetterSpacing(0.08f);
         line(root,"Quick check-in",29,true,7);
-        line(root,"Tap the business name on the home screen to expand the list.",16,false,6);
+        line(root,"Choose your business, set your hours and check in from your home screen.",16,false,6);
         preview = new FrameLayout(this);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, dp(194));
         layout.topMargin = dp(21);
         root.addView(preview,layout);
-        line(root,"Use your Yardit admin login in Chrome. Your businesses will appear inside the widget. Test pins stay private.",15,false,18);
+        line(root,"Sign in once in Chrome. Allow precise location while using the app. GPS runs only when you tap Check in. Confirm your private pin on the widget.",15,false,18);
         button(root,"Use Yardit login",true,v -> Device.connect(this));
-        button(root,"Choose business",false,v -> startActivity(new android.content.Intent(this,WidgetAction.class).setAction("choose")));
+        button(root,"Location permission",false,v -> {
+            if(precise(this)) Toast.makeText(this,"Precise location already allowed",Toast.LENGTH_SHORT).show();
+            else startActivity(new android.content.Intent(this,WidgetAction.class)
+                .setAction(prefs(this).getBoolean("denied",false)?"settings":"permission"));
+        });
         button(root,"Add to home screen",true, v -> {
             AppWidgetManager m = AppWidgetManager.getInstance(this);
             if (!m.isRequestPinAppWidgetSupported() ||
@@ -78,13 +82,17 @@ public final class SetupActivity extends Activity implements SharedPreferences.O
                 Toast.makeText(this,"Hold an empty space on your home screen, then choose Widgets and Yardit Vendor.",Toast.LENGTH_LONG).show();
             }
         });
-        button(root,"Open Yardit map",false, v -> startActivity(new android.content.Intent(this, WidgetAction.class).setAction("map")));
+        button(root,"Open Yardit map",false, v -> {
+            try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://yardit.app/?widgetTest=1"))); }
+            catch(android.content.ActivityNotFoundException ex){Toast.makeText(this,"Open Yardit to see the map.",Toast.LENGTH_SHORT).show();}
+        });
         line(root,"Use a public location for testing. Tap SETUP to come back here.",13,false,20);
         show();
     }
     @Override protected void onResume() {
         super.onResume();
         prefs(this).registerOnSharedPreferenceChangeListener(this);
+        refresh(this);
         show();
     }
     @Override protected void onPause() {
