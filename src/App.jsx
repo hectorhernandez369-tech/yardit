@@ -10,6 +10,7 @@ import { base44 } from "@/api/base44Client";
 import { isComingSoonModeEnabled, getTesterBypass, shouldBypassComingSoonForCurrentUrl } from '@/lib/comingSoonMode';
 import PageNotFound from './lib/PageNotFound';
 import ComingSoon from './pages/ComingSoon';
+import VendorFlyerClaim from "./components/vendor/flyer/VendorFlyerClaim";
 import WidgetPage from "./components/vendor/WidgetPage";
 import VendorDashboard from './pages/VendorDashboard';
 import AssistedListingApproval from './pages/AssistedListingApproval';
@@ -91,6 +92,7 @@ const AuthenticatedApp = () => {
   }
   if (isComingSoonMode) {
     return <Routes>
+      <Route path="/vendor-code" element={<VendorFlyerClaim />} />
       {AdminPage && <Route path="/AdminLite" element={<LayoutWrapper currentPageName="AdminLite"><AdminPage /></LayoutWrapper>} />}
       <Route path="/install" element={<InstallYardit />} />
       <Route path="/InstallYardit" element={<InstallYardit />} />
@@ -119,6 +121,7 @@ const AuthenticatedApp = () => {
   }
 
   return <Routes>
+    <Route path="/vendor-code" element={<VendorFlyerClaim />} />
     <Route path="/" element={<LayoutWrapper currentPageName={mainPageKey}><MainPage /></LayoutWrapper>} />
     <Route path="/CreateListing" element={<LayoutWrapper currentPageName="CreateListing"><CreateListingEntry /></LayoutWrapper>} />
     <Route path="/CreateListingAI" element={<LayoutWrapper currentPageName="CreateListingAI"><CreateListingAI /></LayoutWrapper>} />
