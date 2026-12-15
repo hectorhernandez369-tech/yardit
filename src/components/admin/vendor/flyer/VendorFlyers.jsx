@@ -41,7 +41,7 @@ export default function VendorFlyers({user}){
       <button onClick={()=>change("list")} className="rounded-xl border border-teal-100/50 px-4 py-3 text-sm font-bold">Track codes</button>
     </section>
     <Dialog open={!!view} onOpenChange={open=>{if(!open)change("");}}>
-      <DialogContent className="max-h-[90dvh] w-[94vw] max-w-lg overflow-y-auto rounded-2xl text-[#123f3c]"
+      <DialogContent className="max-h-[90dvh] w-[94vw] max-w-lg overflow-y-auto rounded-2xl bg-white text-[#123f3c]"
         onPointerDownOutside={e=>{if(issued||busy)e.preventDefault();}}>
         <DialogTitle>{issued?"Write this code on the flyer":view==="list"?"Track vendor codes":"Field Vendor Signup"}</DialogTitle>
         <DialogDescription className="sr-only">Manage one-time Yardit business invitations.</DialogDescription>
@@ -52,7 +52,7 @@ export default function VendorFlyers({user}){
             <div className="break-words text-lg font-bold">{issued.invitation.name}</div>
             <div className="break-all text-sm text-teal-100">{issued.invitation.email}</div>
             <div className="my-4 select-all font-mono text-4xl font-bold tracking-wider text-[#ffb750] sm:text-5xl">{issued.code}</div>
-            <p className="text-sm">One use · Expires {new Date(issued.invitation.expires).toLocaleString()}</p>
+            <p className="text-sm">One use · Expires {new Date(issued.invitation.expires).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}</p>
           </div>
           <p className="text-sm">The vendor can scan the flyer or visit <strong>yardit.app/vendor-code</strong>. This code is shown once. Use Track codes to replace it.</p>
           <button className="w-full rounded-xl bg-[#ffb750] p-3 font-bold" onClick={()=>change("")}>Done</button>
