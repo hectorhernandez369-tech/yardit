@@ -104,11 +104,8 @@ async function findConflict(base44, payload, user, excludeListingId = '') {
 }
 
 async function notifyUser(base44, notification) {
-  try {
-    await base44.functions.invoke('deliverNotificationPush', { data: notification });
-  } catch {
-    await base44.asServiceRole.entities.Notification.create(notification).catch(() => {});
-  }
+  // The Notification create workflow is the sole delivery path.
+  await base44.asServiceRole.entities.Notification.create(notification).catch(() => {});
 }
 
 Deno.serve(async (req) => {

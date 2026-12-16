@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { Bell, ExternalLink, Loader2 } from "lucide-react";
+import { Bell, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { afterSetupPromptKey, declinedPromptKey, enablePushPromptSubscription, evaluatePushPromptEligibility, lastPushErrorKey, logPushPromptDecision } from "@/lib/pushPromptActions";
-import { createWebPushSetupUrl, isPlayStoreWebWrapper, openPreparedWebPushSetup } from "@/lib/webPushHandoff";
+import { isYarditMobileApp } from "@/lib/phoneAlerts";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 const sessionPromptKey = (userId) => `yardit_push_prompt_session_${userId}`;
 const openingCountKey = (userId) => `yardit_push_prompt_opening_count_${userId}`;
@@ -22,9 +24,8 @@ export default function PushSubscribePrompt({ user }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [preparedSetupUrl, setPreparedSetupUrl] = useState("");
-  const [preparingHandoff, setPreparingHandoff] = useState(false);
-  const playWrapper = isPlayStoreWebWrapper();
+  const mobile = isYarditMobileApp();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!user?.id) return undefined;
@@ -36,11 +37,12 @@ export default function PushSubscribePrompt({ user }) {
     let timers = [];
 
     const requestPrompt = async (source, attempt = 0) => {
-      const decision = await evaluatePushPromptEligibility(user);
+      const decision = await evaluatePushPromptEligibility(user).catch(() => ({ show: false, reason: "unavailable" }));
       logPushPromptDecision(user, source, { ...decision, attempt });
       if (!active) return;
       if (decision.show) {
         sessionStorage.removeItem(afterSetupPromptKey(user.id));
+        if (mobile) localStorage.setItem("yardit_phone_asked_" + user.id, "true");
         setOpen(true);
         return;
       }
@@ -72,59 +74,25 @@ export default function PushSubscribePrompt({ user }) {
       timers.forEach(clearTimeout);
       window.removeEventListener("yardit:account-setup-complete", handleAccountSetupComplete);
     };
-  }, [user?.id]);
-
-  useEffect(() => {
-    if (!open || !playWrapper || !user?.id) {
-      setPreparedSetupUrl("");
-      setPreparingHandoff(false);
-      return undefined;
-    }
-
-    let cancelled = false;
-    setPreparingHandoff(true);
-    setError("");
-    createWebPushSetupUrl()
-      .then((url) => {
-        if (!cancelled) setPreparedSetupUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Notification setup could not be prepared. Please try again.");
-      })
-      .finally(() => {
-        if (!cancelled) setPreparingHandoff(false);
-      });
-
-    return () => { cancelled = true; };
-  }, [open, playWrapper, user?.id]);
+  }, [user?.id, mobile]);
 
   const handleDecline = () => {
-    localStorage.setItem(declinedPromptKey(user.id), "true");
+    if (!mobile) localStorage.setItem(declinedPromptKey(user.id), "true");
     setOpen(false);
   };
 
   const handleSubscribe = async () => {
     setError("");
 
-    if (playWrapper) {
-      if (!preparedSetupUrl) {
-        setError("Notification setup is still preparing. Please try again in a moment.");
-        return;
-      }
-      const opened = openPreparedWebPushSetup(preparedSetupUrl);
-      if (opened) {
-        setOpen(false);
-      } else {
-        setError("Yardit could not open the browser notification setup. Please try again.");
-      }
-      return;
-    }
-
     setBusy(true);
     try {
       const result = await enablePushPromptSubscription(user);
       if (result.status === "enabled" && result.subscriptionId) setOpen(false);
-      else if (result.status === "web_handoff") setOpen(false);
+      else if (result.status === "native_saved") {
+        queryClient.invalidateQueries({ queryKey: ["notificationPreference", user.id] });
+        setOpen(false);
+        toast.success("Phone alerts saved. Use Alert Settings to test your phone.");
+      }
       else setError(errorText(result.status));
     } catch (err) {
       localStorage.setItem(lastPushErrorKey(user.id), err?.message || "subscription_failed");
@@ -142,17 +110,16 @@ export default function PushSubscribePrompt({ user }) {
           <DialogTitle className="flex items-center gap-2 text-xl font-black text-[#2C4F4E]"><Bell className="h-5 w-5 text-[#F4A849]" /> Enable Yardit alerts?</DialogTitle>
         </DialogHeader>
         <p className="text-sm leading-6 text-slate-700">
-          {playWrapper
-            ? "Yardit will open the web notification setup in your browser so you can allow alerts there. After you finish, return to Yardit."
+          {mobile
+            ? "Get alerts even when Yardit is closed. Allow notifications for Yardit in your phone settings. Choose vendors and nearby alerts under Notifications → Alert Settings."
             : "Get timely listing updates, account alerts, and important Yardit notices on this device."}
         </p>
         {error && <p className="rounded-2xl bg-white/70 p-3 text-sm font-semibold text-[#2C4F4E]">{error}</p>}
         <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={handleDecline} disabled={busy} className="border-[#2C4F4E]/30">No thanks</Button>
-          <Button onClick={handleSubscribe} disabled={busy || (playWrapper && preparingHandoff)} className="bg-[#F4A849] font-black text-[#2C4F4E] hover:bg-[#E39635]">
-            {(busy || (playWrapper && preparingHandoff)) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {playWrapper && !busy && !preparingHandoff && <ExternalLink className="mr-2 h-4 w-4" />}
-            {playWrapper && preparingHandoff ? "Preparing…" : "Enable Notifications"}
+          <Button onClick={handleSubscribe} disabled={busy} className="bg-[#F4A849] font-black text-[#2C4F4E] hover:bg-[#E39635]">
+            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Enable notifications
           </Button>
         </div>
       </DialogContent>

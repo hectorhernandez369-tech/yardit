@@ -149,8 +149,8 @@ export default function AdminSupportAI({ user }) {
       const response = await base44.functions.invoke("sendAdminTestPush", { target: "all" });
       const data = response?.data || {};
       if (data.error) throw new Error(data.error);
-      const sent = Array.isArray(data.results) ? data.results.filter((item) => item.status === "sent").length : 0;
-      toast.success(`Admin push test completed: ${sent} sent across ${data.recipients || 0} active admin account(s)`);
+      const queued = Array.isArray(data.results) ? data.results.filter((item) => item.status === "queued").length : 0;
+      toast.success(`Queued ${queued} of ${data.recipients || 0} admin test alerts.`);
     } catch (error) {
       console.error(error);
       toast.error(error?.message || "Admin push test failed");
@@ -415,7 +415,7 @@ export default function AdminSupportAI({ user }) {
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="outline" onClick={handleSaveSettings} disabled={savingSettings}>{savingSettings ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Save Email Settings</Button>
             <Button type="button" variant="outline" onClick={handleTestAdminPush} disabled={testingPush}>{testingPush ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Test Admin Push</Button>
-            <p className="text-xs text-slate-500">Critical alerts use Yardit’s current Base44 email sender. Test Admin Push sends only to active admins with an enabled web/PWA push subscription.</p>
+            <p className="text-xs text-slate-500">Critical alerts use Yardit’s current Base44 email sender. Test Admin Push queues alerts for active admins who have push enabled. To test just your phone, open Notifications → Alert Settings.</p>
           </div>
         </CardContent>
       </Card>

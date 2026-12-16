@@ -45,10 +45,7 @@ export async function savePushSubscriptionForUser(base44, userId, subscriptionId
     throw new Error('Push setup must be completed in the external browser, not inside the Play Store wrapper.');
   }
 
-  const [userSubscriptions, matchingSubscriptions] = await Promise.all([
-    base44.asServiceRole.entities.PushSubscription.filter({ user_id: userId }),
-    base44.asServiceRole.entities.PushSubscription.filter({ onesignal_subscription_id: subscriptionId }),
-  ]);
+  const matchingSubscriptions = await base44.asServiceRole.entities.PushSubscription.filter({ onesignal_subscription_id: subscriptionId });
 
   const exactUserMatch = matchingSubscriptions.find((item) => item.user_id === userId);
   const target = exactUserMatch || matchingSubscriptions[0] || null;
@@ -70,7 +67,7 @@ export async function savePushSubscriptionForUser(base44, userId, subscriptionId
     targetId = created.id;
   }
 
-  const duplicates = [...userSubscriptions, ...matchingSubscriptions].filter((item, index, all) =>
+  const duplicates = matchingSubscriptions.filter((item, index, all) =>
     item.id !== targetId && all.findIndex((candidate) => candidate.id === item.id) === index && item.is_active !== false
   );
   await Promise.all(duplicates.map((item) => base44.asServiceRole.entities.PushSubscription.update(item.id, { is_active: false, updated_at: now })));

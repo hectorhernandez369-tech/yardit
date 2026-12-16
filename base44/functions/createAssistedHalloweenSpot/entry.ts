@@ -304,10 +304,6 @@ Deno.serve(async (req) => {
           is_read: false,
         }).catch(() => {});
       }
-
-      await base44.asServiceRole.functions.invoke('deliverNotificationPush', {
-        data: notification,
-      }).catch(() => {});
     }
 
     await base44.asServiceRole.entities.AdminAuditLog.create({

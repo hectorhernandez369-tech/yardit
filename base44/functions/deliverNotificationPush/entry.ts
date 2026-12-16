@@ -1,4 +1,5 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.64';
+import { canRunPushWorkflow, pushEnabledForApp, sendPhonePush, yarditLink } from '../../shared/phonePush.ts';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 import { v5 as uuidv5 } from 'npm:uuid@13.0.2';
 import { getPublicAlertStop, matchingVendorAlert, vendorAlertContent, allMatching } from '../../shared/vendorCheckInAlerts.ts';
 import { preferredVendorFollow } from '../../shared/vendorAlertArea.ts';
@@ -44,50 +45,6 @@ function deliveryMethodsFor(notification, type) {
   return ['bell'];
 }
 
-function withBell(methods) {
-  return methods.includes('bell') ? methods : [...methods, 'bell'];
-}
-
-function compactRecord(record) {
-  return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined && value !== null && value !== ''));
-}
-
-async function ensureBellHistory(base44, notification, userId, type, methods, dedupeKey) {
-  const deliveryMethods = withBell(methods);
-  const existingByDedupe = await base44.asServiceRole.entities.Notification.filter({ dedupe_key: dedupeKey });
-  const existingById = notification.id ? await base44.asServiceRole.entities.Notification.filter({ id: notification.id }) : [];
-  const existing = existingByDedupe[0] || existingById[0];
-
-  if (existing) {
-    const currentMethods = Array.isArray(existing.delivery_methods) ? existing.delivery_methods : [];
-    if (!currentMethods.includes('bell')) {
-      await base44.asServiceRole.entities.Notification.update(existing.id, { delivery_methods: withBell(currentMethods.length ? currentMethods : deliveryMethods) });
-    }
-    return existing.id;
-  }
-
-  const created = await base44.asServiceRole.entities.Notification.create(compactRecord({
-    userId,
-    user_id: userId,
-    title: String(notification.title || 'Yardit notification').slice(0, 120),
-    message: String(notification.message || '').slice(0, 500),
-    read: false,
-    is_read: false,
-    type,
-    related_entity_type: notification.related_entity_type,
-    related_entity_id: notification.related_entity_id,
-    metadata: notification.metadata || {},
-    recipient: notification.recipient,
-    trigger: notification.trigger,
-    delivery_methods: deliveryMethods,
-    deep_link: notification.deep_link || notification.metadata?.url,
-    dedupe_key: dedupeKey,
-    registry_status: notification.registry_status,
-    registry_version: notification.registry_version,
-  }));
-  return created.id;
-}
-
 function getPreferenceField(type = '') {
   const normalized = String(type).toLowerCase();
   if (normalized === 'nearby_listings_daily_digest') return 'listings_near_me_push_enabled';
@@ -128,12 +85,12 @@ async function currentVendorPush(entities, notification, userId, pref) {
   const content = vendorAlertContent(stop, match);
   return {
     ...content,
-    deep_link: notificationAssetUrl(content.deep_link),
+    deep_link: yarditLink(content.deep_link),
     idempotencyKey: uuidv5(`https://yardit.app/vendor-alert/${stop.checkIn.id}/${userId}`, uuidv5.URL),
   };
 }
 
-async function sendOneSignal(subscriptionId, title, message, url, idempotencyKey = '') {
+async function sendOneSignal(subscriptionIds, title, message, url, idempotencyKey = '') {
   const rawApiKey = Deno.env.get('ONESIGNAL_REST_API_KEY');
   if (!rawApiKey) throw new Error('OneSignal API key is not configured.');
   const apiKey = rawApiKey.trim().replace(/^Basic\s+/i, '').replace(/^Key\s+/i, '');
@@ -143,7 +100,7 @@ async function sendOneSignal(subscriptionId, title, message, url, idempotencyKey
     headers: { 'Content-Type': 'application/json; charset=utf-8', Authorization: `Key ${apiKey}` },
     body: JSON.stringify({
       app_id: ONESIGNAL_APP_ID,
-      include_subscription_ids: [subscriptionId],
+      include_subscription_ids: subscriptionIds,
       ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
       headings: { en: title },
       contents: { en: message },
@@ -153,77 +110,101 @@ async function sendOneSignal(subscriptionId, title, message, url, idempotencyKey
     })
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok || (idempotencyKey && !result.id)) throw new Error(JSON.stringify(result.errors || result.error || result));
+  if (!response.ok || !result?.id) throw new Error('OneSignal did not create a message.');
   return result;
 }
 
-Deno.serve(async (req) => {
+Deno.serve(async req => {
   try {
-    const base44 = createClientFromRequest(req);
-
-    const [lockRows, pushRows] = await Promise.all([
-      base44.asServiceRole.entities.AppSetting.filter({ key: 'cost_emergency_lock' }),
-      base44.asServiceRole.entities.AppSetting.filter({ key: 'cost_push_enabled' }),
-    ]);
-    const emergencyLock = String(lockRows?.[0]?.value || 'false').toLowerCase() === 'true';
-    const pushEnabled = String(pushRows?.[0]?.value ?? 'true').toLowerCase() !== 'false';
-    if (emergencyLock || !pushEnabled) {
-      return Response.json({ skipped: true, reason: emergencyLock ? 'Emergency cost lock active' : 'External push disabled by cost protection' });
+    const client = createClientFromRequest(req);
+    const actor = await client.auth.me().catch(() => null);
+    if (!await canRunPushWorkflow(client, actor)) {
+      return Response.json({error:'Workflow access required'}, {status:actor ? 403 : 401});
     }
-
-    const payload = await req.json();
-    let notification = payload.data || payload.notification || payload;
-    const entityId = payload.entity_id || payload.event?.entity_id;
-    if (typeof entityId === 'string' && !notification.id) {
-      const [stored] = await base44.asServiceRole.entities.Notification.filter({ id: entityId }, '-created_date', 1);
-      if (!stored) return Response.json({ skipped: true, reason: 'Notification unavailable' });
-      notification = stored;
-    }
-    const vendorPush = ['vendor_checkin', 'vendor_subscription'].includes(notification.type);
-    if (vendorPush) {
-      const actor = await base44.auth.me().catch(() => null);
-      if (actor?.role !== 'admin') return Response.json({ error: 'Workflow access required' }, { status: actor ? 403 : 401 });
-      if (typeof notification.id !== 'string') return Response.json({ skipped: true });
-      const [stored] = await base44.asServiceRole.entities.Notification.filter({ id: notification.id }, '-created_date', 1);
-      if (!stored || stored.type !== notification.type) return Response.json({ skipped: true });
-      notification = stored;
-    }
+    const entities = client.asServiceRole.entities;
+    const payload = await req.json().catch(() => ({}));
+    const id = payload?.entity_id || payload?.event?.entity_id || payload?.data?.id || payload?.notification?.id || payload?.id;
+    // All sends originate from a persisted notification. Ignore caller-supplied
+    // recipients, text, preferences, and links, even on a workflow retry.
+    if (typeof id !== 'string' || !id) return Response.json({skipped:true, reason:'Missing notification ID'});
+    const [notification] = await entities.Notification.filter({id}, '-created_date', 1);
+    if (!notification || notification.push_accepted_at) return Response.json({skipped:true});
     const userId = notification.user_id || notification.userId;
-    if (!userId) return Response.json({ skipped: true, reason: 'No user id' });
-
-    const type = notification.type || 'notification';
+    const type = notification.type;
     const methods = deliveryMethodsFor(notification, type);
-    if (!methods.includes('push') || ADMIN_INBOX_TYPES.has(type) || DEPRECATED_PUSH_TYPES.has(type)) {
-      return Response.json({ skipped: true, reason: 'Notification registry does not allow push for this type', type, delivery_methods: methods });
+    if (!userId || !methods.includes('push') || ADMIN_INBOX_TYPES.has(type) ||
+        DEPRECATED_PUSH_TYPES.has(type) || ['deprecated','future'].includes(notification.registry_status)) {
+      return Response.json({skipped:true, reason:'Not a push notification'});
     }
+    if (!await pushEnabledForApp(entities)) return Response.json({skipped:true, reason:'Delivery paused'});
 
-    const dedupeKey = notification.dedupe_key || notification.metadata?.dedupe_key || `notification_${userId}_${notification.id || type}_${notification.related_entity_id || 'general'}`;
-    const historyNotificationId = await ensureBellHistory(base44, notification, userId, type, methods, dedupeKey);
-    const existing = await base44.asServiceRole.entities.PushNotificationDeliveryLog.filter({ dedupe_key: dedupeKey });
-    if (existing.length) return Response.json({ skipped: true, reason: 'Duplicate push', history_notification_id: historyNotificationId });
-
-    const prefs = await base44.asServiceRole.entities.NotificationPreference.filter({ user_id: userId });
-    const pref = prefs[0] || { push_enabled: false, alerts_push_enabled: true };
-    if (!pref.push_enabled || !isPushAllowedByPreferences(type, pref)) {
-      await base44.asServiceRole.entities.PushNotificationDeliveryLog.create({ user_id: userId, notification_id: historyNotificationId, notification_type: type, source_type: notification.related_entity_type, source_id: notification.related_entity_id, push_sent: false, error_message: 'Push disabled by preference', dedupe_key: dedupeKey });
-      return Response.json({ skipped: true, reason: 'Push disabled' });
+    const vendor = ['vendor_checkin','vendor_subscription'].includes(type);
+    if (vendor && notification.related_entity_type !== 'vendor_checkin') return Response.json({skipped:true});
+    const dedupe = vendor ? 'vendor_stop_' + notification.related_entity_id + '_' + userId :
+      (notification.dedupe_key || notification.metadata?.dedupe_key || 'notification_' + userId + '_' + id);
+    const Log = entities.PushNotificationDeliveryLog;
+    const logData = {
+      user_id:userId, notification_id:id, notification_type:type,
+      source_type:notification.related_entity_type, source_id:notification.related_entity_id, dedupe_key:dedupe,
+    };
+    const prior = await Log.filter({dedupe_key:dedupe, user_id:userId}, '-created_date', 10);
+    if (prior.some(item => item.push_sent || item.delivery_status === 'skipped' || item.error_message === 'Push disabled by preference')) {
+      return Response.json({skipped:true, reason:'Already processed'});
     }
+    const [pref] = await entities.NotificationPreference.filter({user_id:userId}, '-created_date', 1);
+    const skip = async reason => {
+      await Log.create({...logData, push_sent:false, delivery_status:'skipped', error_message:reason});
+      return Response.json({skipped:true, reason});
+    };
+    if (pref?.push_enabled !== true || !isPushAllowedByPreferences(type, pref)) return skip('Push disabled by preference');
 
-    const subscriptions = await base44.asServiceRole.entities.PushSubscription.filter({ user_id: userId, is_active: true, permission_status: 'enabled' });
-    const subscriptionId = subscriptions[0]?.onesignal_subscription_id;
-    if (!subscriptionId) return Response.json({ skipped: true, reason: 'No active push subscription' });
-
-    let content = notification;
-    let idempotencyKey = '';
-    if (vendorPush) {
-      content = await currentVendorPush(base44.asServiceRole.entities, notification, userId, pref);
-      if (!content) return Response.json({ skipped: true, reason: 'Check-in or nearby alert is no longer active' });
-      idempotencyKey = content.idempotencyKey;
+    // Choose a single route. A browser registration must never block or
+    // duplicate a phone alert. Only explicitly opted-in accounts use native.
+    const native = pref.native_push_enabled === true;
+    const channel = native ? 'native' : 'onesignal';
+    let ids = [];
+    if (!native) {
+      const rows = await entities.PushSubscription.filter({user_id:userId, is_active:true, permission_status:'enabled'});
+      ids = [...new Set(rows.map(row => row.onesignal_subscription_id).filter(Boolean))];
+      if (!ids.length) return skip('No active push subscription');
     }
-    await sendOneSignal(subscriptionId, String(content.title || 'Yardit notification').slice(0, 80), String(content.message || '').slice(0, 180), content.deep_link || content.metadata?.url || '', idempotencyKey);
-    await base44.asServiceRole.entities.PushNotificationDeliveryLog.create({ user_id: userId, notification_id: historyNotificationId, notification_type: type, source_type: notification.related_entity_type, source_id: notification.related_entity_id, push_sent: true, push_sent_at: new Date().toISOString(), onesignal_player_id: subscriptionId, dedupe_key: dedupeKey });
-    return Response.json({ success: true, history_notification_id: historyNotificationId });
-  } catch (error) {
-    return Response.json({ error: error.message }, { status: 500 });
+    const content = vendor ? await currentVendorPush(entities, notification, userId, pref) : notification;
+    if (!content) return skip('Check-in or nearby alert is no longer active');
+
+    const now = new Date().toISOString();
+    const claimed = await entities.Notification.updateMany({
+      id, $and:[
+        {$or:[{push_accepted_at:{$exists:false}}, {push_accepted_at:null}]},
+        {$or:[{push_claimed_at:{$exists:false}}, {push_claimed_at:null}, {push_claimed_at:{$lt:new Date(Date.now()-300000).toISOString()}}]},
+      ],
+    }, {$set:{push_claimed_at:now}});
+    if (claimed.updated !== 1) return Response.json({skipped:true, reason:'Already claimed'});
+
+    const url = yarditLink(content.deep_link || content.metadata?.url);
+    const title = String(content.title || 'Yardit notification').slice(0,80);
+    const message = String(content.message || title).slice(0,180);
+    try {
+      if (native) {
+        await sendPhonePush(client, userId, title, message, url);
+      } else {
+        await sendOneSignal(ids, title, message, url, content.idempotencyKey || uuidv5(dedupe, uuidv5.URL));
+      }
+    } catch (err) {
+      const error = native ? 'Native phone request failed' : 'OneSignal request failed';
+      console.error(error, err?.response?.status || err?.status || 'delivery error');
+      await Log.create({...logData, delivery_channel:channel, delivery_status:'failed', push_sent:false, error_message:error});
+      await entities.Notification.updateMany({id, push_claimed_at:now}, {$unset:{push_claimed_at:''}});
+      return Response.json({error}, {status:502});
+    }
+    const accepted = new Date().toISOString();
+    await Promise.all([
+      entities.Notification.updateMany({id, push_claimed_at:now}, {$set:{push_accepted_at:accepted}}),
+      Log.create({...logData, delivery_channel:channel, delivery_status:'accepted', push_sent:true,
+        push_sent_at:accepted, ...(!native ? {onesignal_player_id:ids[0]} : {})}),
+    ]);
+    return Response.json({success:true, channel, history_notification_id:id});
+  } catch (err) {
+    console.error('Push workflow failed', err?.response?.status || err?.status || 'internal error');
+    return Response.json({error:'Unable to process push notification.'}, {status:500});
   }
 });

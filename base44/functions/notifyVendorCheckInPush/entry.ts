@@ -1,4 +1,5 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.64';
+import { canRunPushWorkflow } from '../../shared/phonePush.ts';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 import { preferredVendorFollow } from '../../shared/vendorAlertArea.ts';
 import { allMatching, getPublicAlertStop, matchingVendorAlert, vendorAlertContent } from '../../shared/vendorCheckInAlerts.ts';
 
@@ -50,7 +51,7 @@ async function queueVendorAlerts(entities, stop, token) {
           dedupe_key: dedupeKey, registry_status: 'active', registry_version: '2026-06-24',
           related_entity_type: 'vendor_checkin', related_entity_id: checkIn.id,
           metadata: { dedupe_key: dedupeKey, vendor_account_id: vendor.id, checkin_id: checkIn.id, url: content.deep_link },
-          read: true, is_read: true,
+          read: false, is_read: false,
         });
         created++;
       }));
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
     const actor = await base44.auth.me().catch(() => null);
-    if (actor?.role !== 'admin') return Response.json({ error: 'Workflow access required' }, { status: actor ? 403 : 401 });
+    if (!await canRunPushWorkflow(base44, actor)) return Response.json({ error: 'Workflow access required' }, { status: actor ? 403 : 401 });
     const payload = await req.json();
     const checkInId = (payload.data || payload.checkIn || payload).id || payload.entity_id || payload.event?.entity_id;
     const entities = base44.asServiceRole.entities;

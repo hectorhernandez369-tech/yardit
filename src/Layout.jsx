@@ -21,6 +21,8 @@ import { Toaster } from "sonner";
 import { toast } from "sonner";
 import { useAppMode } from "./components/shared/DemoMode";
 import { syncAdminInvite } from "./components/admin/adminInviteSync";
+import PushSubscribePrompt from "@/components/notifications/PushSubscribePrompt";
+import { isYarditMobileApp } from "@/lib/phoneAlerts";
 import { useAuth } from "@/lib/AuthContext";
 import { normalizeUser } from "@/lib/normalizeUser";
 import { hasVerifiedPrimaryAddress as hasVerifiedPrimaryAddressTrust } from "@/lib/trustActions";
@@ -311,6 +313,9 @@ function LayoutContent({ children, user, setUser }) {
         onLogout={handleLogout}
       />
       
+      {user?.id && isAuthenticated && !isGuest && isYarditMobileApp() &&
+        ["/", "/Home", "/VendorDashboard"].includes(location.pathname) && !location.search &&
+        <PushSubscribePrompt key={user.id} user={user} />}
       <GuestAuthModal open={showModal} onClose={() => setShowModal(false)} returnTo={`${window.location.origin}${createPageUrl("CreateListing")}`} />
       <AccountSetupModal user={user} setUser={setUser} />
       <VerifiedAddressRequiredModal

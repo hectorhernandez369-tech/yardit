@@ -10,6 +10,8 @@ import { enablePushPromptSubscription } from "@/lib/pushPromptActions";
 import PushCategoryRow from "./PushCategoryRow";
 import AlertsPushGroup from "./AlertsPushGroup";
 import VendorSubscriptionManager from "./VendorSubscriptionManager";
+import { isYarditMobileApp } from "@/lib/phoneAlerts";
+import { Button } from "@/components/ui/button";
 import PushDebugPanel from "./PushDebugPanel";
 
 const defaults = {
@@ -30,10 +32,11 @@ const defaults = {
 
 export default function NotificationPushSettings({ user, onVerifyAddress }) {
   const queryClient = useQueryClient();
+  const mobile = isYarditMobileApp();
   const verifiedAddress = hasVerifiedPrimaryAddress(user);
   const { data: preference } = useQuery({
     queryKey: ["notificationPreference", user?.id],
-    queryFn: async () => (await base44.entities.NotificationPreference.filter({ user_id: user.id }))[0] || null,
+    queryFn: async () => (await base44.entities.NotificationPreference.filter({ user_id: user.id }, "-created_date", 1))[0] || null,
     enabled: !!user?.id,
   });
   const { data: subscriptions = [] } = useQuery({
@@ -45,11 +48,23 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
 
   const saveMutation = useMutation({
     mutationFn: async (patch) => {
-      const data = { ...defaults, ...(preference || {}), ...patch, user_id: user.id, last_updated_at: new Date().toISOString() };
+      const data = { ...patch, user_id: user.id, last_updated_at: new Date().toISOString() };
       if (preference?.id) return base44.entities.NotificationPreference.update(preference.id, data);
       return base44.entities.NotificationPreference.create(data);
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notificationPreference", user?.id] }),
+  });
+
+  const phoneTest = useMutation({
+    mutationFn: async () => {
+      const response = await base44.functions.invoke("testPhoneAlert", {});
+      return response?.data ?? response;
+    },
+    onSuccess: (data) => {
+      if (data?.accepted) toast.message("Test requested. Check your phone for the Yardit alert.");
+      else toast.error(data?.reason || "The phone test did not go through.");
+    },
+    onError: () => toast.error("Could not request a phone test. Please try again."),
   });
 
   const masterPushMutation = useMutation({
@@ -60,7 +75,7 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
           is_active: false,
           updated_at: new Date().toISOString(),
         })));
-        const data = { ...defaults, ...(preference || {}), push_enabled: false, user_id: user.id, last_updated_at: new Date().toISOString() };
+        const data = { native_push_enabled: false, push_enabled: false, user_id: user.id, last_updated_at: new Date().toISOString() };
         if (preference?.id) await base44.entities.NotificationPreference.update(preference.id, data);
         else await base44.entities.NotificationPreference.create(data);
         return { status: "disabled" };
@@ -72,13 +87,14 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["notificationPreference", user?.id] }),
         queryClient.invalidateQueries({ queryKey: ["pushSubscription", user?.id] }),
+        queryClient.invalidateQueries({ queryKey: ["vendorAlertDeviceReady", user?.id] }),
       ]);
       if (!enabled) {
         toast.success("Push notifications disabled.");
         return;
       }
-      if (result?.status === "web_handoff") {
-        toast.message("Finish enabling notifications in the browser window that opened.");
+      if (result?.status === "native_saved") {
+        toast.success("Phone alerts saved. Test your phone below.");
       } else if (result?.status === "enabled") {
         toast.success("Push notifications enabled.");
       } else {
@@ -94,15 +110,16 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
       onVerifyAddress?.();
       return;
     }
-    if (value && !pushSubscription) {
-      toast.message("Enable notifications from the Yardit prompt first.");
+    if (value && !pushEnabled) {
+      toast.message("Turn on push notifications above first.");
       return;
     }
     saveMutation.mutate({ [field]: value });
   };
 
   const pref = { ...defaults, ...(preference || {}) };
-  const pushEnabled = pref.push_enabled === true && !!pushSubscription;
+  const phoneSelected = pref.native_push_enabled === true;
+  const pushEnabled = pref.push_enabled === true && (phoneSelected || (!mobile && !!pushSubscription));
   const pushBusy = saveMutation.isPending || masterPushMutation.isPending;
 
   return <Card className="border-2 border-[#5DADA5]/30 shadow-sm">
@@ -112,8 +129,8 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
       <div className="rounded-2xl bg-[#F3E6CF] p-4">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="font-bold text-[#2C4F4E]">Push notifications</p>
-            <p className="mt-1 text-xs text-slate-600">{pushEnabled ? "Enabled" : "Disabled"}</p>
+            <p className="font-bold text-[#2C4F4E]">{mobile ? "Phone notifications" : "Push notifications"}</p>
+            <p className="mt-1 text-xs text-slate-600">{pushEnabled ? (phoneSelected ? "Phone alerts selected" : "Enabled") : "Disabled"}</p>
           </div>
           <Switch
             checked={pushEnabled}
@@ -122,9 +139,19 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
             aria-label="Enable or disable push notifications"
           />
         </div>
-        {!pushEnabled && <p className="mt-2 text-xs text-slate-600">Turning this on restarts Yardit’s notification setup. Play Store users will be handed off to the browser again.</p>}
+        {mobile && <p className="mt-2 text-sm text-slate-700">Allow notifications in your phone’s Settings → Apps → Yardit → Notifications. This switch saves your Yardit preference.</p>}
+        {pushEnabled && phoneSelected && (
+          <div className="mt-3 space-y-2 border-t border-[#2C4F4E]/20 pt-3">
+            <Button type="button" disabled={phoneTest.isPending || pushBusy} onClick={() => phoneTest.mutate()} className="bg-[#2C4F4E] text-white">
+              {phoneTest.isPending ? "Requesting test…" : "Test my phone"}
+            </Button>
+            <p role="status" className="text-sm text-slate-700">{phoneTest.isPending
+              ? "Lock your phone now. Look for a Yardit alert in a few seconds."
+              : "Sends one test to your signed-in Yardit account after six seconds. You can lock your screen."}</p>
+          </div>
+        )}
       </div>
-      <PushDebugPanel user={user} storedSubscriptionId={pushSubscription?.onesignal_subscription_id} />
+      {!mobile && !phoneSelected && <PushDebugPanel user={user} storedSubscriptionId={pushSubscription?.onesignal_subscription_id} />}
       <AlertsPushGroup pref={pref} onGroupChange={(value) => guardedToggle("alerts_push_enabled", value)} onItemChange={guardedToggle} disabled={pushBusy} />
       <PushCategoryRow title="Listings Near Me" description="Get push alerts when new yard sales, neighborhood sales, or events appear near your verified address." checked={pref.listings_near_me_push_enabled} disabled={pushBusy} onCheckedChange={(value) => guardedToggle("listings_near_me_push_enabled", value)} radius={pref.listings_near_me_radius_miles} onRadiusChange={(value) => saveMutation.mutate({ listings_near_me_radius_miles: value })} note={!verifiedAddress ? "Requires a verified address." : ""} />
       <PushCategoryRow title="Vendor Check-Ins Near Me" description="Get push alerts when vendors check in near your verified address." checked={pref.vendor_near_me_push_enabled} disabled={pushBusy} onCheckedChange={(value) => guardedToggle("vendor_near_me_push_enabled", value)} radius={pref.vendor_near_me_radius_miles} onRadiusChange={(value) => saveMutation.mutate({ vendor_near_me_radius_miles: value })} note={!verifiedAddress ? "Requires a verified address." : ""} />

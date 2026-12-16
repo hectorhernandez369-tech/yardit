@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { enableOneSignalPush, PUSH_RADIUS_OPTIONS } from "@/lib/pushNotifications";
 import { savePushSubscription } from "@/lib/savePushSubscription";
 import { hasVerifiedPrimaryAddress } from "@/lib/trustActions";
-import { createWebPushSetupUrl, isPlayStoreWebWrapper } from "@/lib/webPushHandoff";
+import { enablePhoneAlerts, isYarditMobileApp } from "@/lib/phoneAlerts";
 
 const pushErrors = {
   blocked: "Allow notifications for Yardit in your browser or device settings, then try again.",
@@ -32,36 +32,29 @@ export default function VendorAlertSettings({ user, subscription, businessName, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const alertsOn = subscription?.subscription_enabled === true;
-  const playWrapper = isPlayStoreWebWrapper();
-
-  // Editing a radius or choosing alerts on a second device should preserve an existing phone registration.
+  const mobile = isYarditMobileApp();
+  const queryClient = useQueryClient();
   const delivery = useQuery({
-    queryKey: ["vendorAlertDeviceReady", user.id],
+    queryKey: ["vendorAlertDeviceReady", user.id, mobile],
     queryFn: async () => {
-      const [devices, preferences] = await Promise.all([
-        base44.entities.PushSubscription.filter({ user_id: user.id, is_active: true, permission_status: "enabled" }),
-        base44.entities.NotificationPreference.filter({ user_id: user.id }),
-      ]);
-      return preferences[0]?.push_enabled === true && devices.some((device) => !!device.onesignal_subscription_id);
+      const [pref] = await base44.entities.NotificationPreference.filter({ user_id: user.id }, "-created_date", 1);
+      if (!pref?.push_enabled) return false;
+      if (mobile || pref.native_push_enabled) return pref.native_push_enabled === true;
+      const devices = await base44.entities.PushSubscription.filter({ user_id: user.id, is_active: true, permission_status: "enabled" });
+      return devices.some(device => !!device.onesignal_subscription_id);
     },
     refetchOnWindowFocus: "always",
-  });
-  const needsHandoff = playWrapper && delivery.data === false;
-  const setup = useQuery({
-    queryKey: ["vendorPushSetupUrl", user.id],
-    queryFn: createWebPushSetupUrl,
-    enabled: needsHandoff,
-    staleTime: 0,
-    gcTime: 0,
-    retry: false,
   });
 
   const save = async (enabled) => {
     setError("");
     setBusy(true);
     try {
-      if (enabled && !delivery.data) {
-        if (playWrapper) throw new Error("Finish phone notification setup in your browser, then return here.");
+      if (enabled && mobile && !delivery.data) {
+        await enablePhoneAlerts(user);
+        queryClient.invalidateQueries({ queryKey: ["notificationPreference", user.id] });
+        queryClient.invalidateQueries({ queryKey: ["vendorAlertDeviceReady", user.id] });
+      } else if (enabled && !delivery.data) {
         const result = await enableOneSignalPush({ userId: user.id });
         if (result.status !== "enabled" || !result.subscriptionId) {
           throw new Error(pushErrors[result.status] || "Device registration did not finish. Please try again.");
@@ -114,20 +107,14 @@ export default function VendorAlertSettings({ user, subscription, businessName, 
             </select>
           </label>
         </fieldset>
-        {needsHandoff && (
-          <div className="space-y-2 text-sm">
-            <p>Set up notifications in your browser. Return here to save this vendor’s alerts.</p>
-            {setup.data && <a href={setup.data} target="_blank" rel="noreferrer" className="font-semibold underline">Open phone notification setup</a>}
-            {setup.isLoading && <p role="status">Preparing notification setup…</p>}
-            {setup.isError && <button type="button" className="underline" onClick={() => setup.refetch()}>Retry notification setup</button>}
-            <button type="button" className="block underline" onClick={() => delivery.refetch()}>Check registration again</button>
-          </div>
-        )}
+        {mobile && <p className="text-sm text-slate-600">
+          {delivery.data ? "Allow Yardit notifications in your phone settings." : "Enabling these alerts also turns on Yardit phone alerts. Allow notifications in your phone settings."}
+        </p>}
         {delivery.isError && <p role="alert" className="text-sm">Couldn’t check your phone registration. <button type="button" className="underline" onClick={() => delivery.refetch()}>Try again</button></p>}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           {alertsOn && <Button type="button" variant="outline" disabled={busy} onClick={() => save(false)}>Turn off alerts</Button>}
-          <Button type="button" disabled={!area || busy || delivery.isLoading || delivery.isError || needsHandoff} onClick={() => save(true)}>
+          <Button type="button" disabled={!area || busy || delivery.isLoading || delivery.isError} onClick={() => save(true)}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {alertsOn ? "Save changes" : subscription?.is_following ? "Enable alerts" : "Follow & enable alerts"}
           </Button>

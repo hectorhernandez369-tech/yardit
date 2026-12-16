@@ -61,6 +61,21 @@
     "last_updated_at": {
       "type": "string",
       "format": "date-time"
+    },
+    "native_push_enabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "phone_test_at": {
+      "type": "string",
+      "format": "date-time",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
     }
   },
   "required": [

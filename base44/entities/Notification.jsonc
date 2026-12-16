@@ -88,6 +88,28 @@
     "registry_version": {
       "type": "string",
       "description": "Notification registry version used when the item was created"
+    },
+    "push_claimed_at": {
+      "type": "string",
+      "format": "date-time",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
+    },
+    "push_accepted_at": {
+      "type": "string",
+      "format": "date-time",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
     }
   },
   "required": []

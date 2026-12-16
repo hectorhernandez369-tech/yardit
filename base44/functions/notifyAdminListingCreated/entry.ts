@@ -70,8 +70,6 @@ Deno.serve(async (req) => {
           is_read: false,
         }).catch(() => {});
       }
-
-      await base44.asServiceRole.functions.invoke('deliverNotificationPush', { data: notification }).catch(() => {});
       delivered += 1;
     }
 

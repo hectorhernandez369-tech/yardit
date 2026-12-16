@@ -33,6 +33,35 @@
     },
     "dedupe_key": {
       "type": "string"
+    },
+    "delivery_channel": {
+      "type": "string",
+      "enum": [
+        "native",
+        "onesignal"
+      ],
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
+    },
+    "delivery_status": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "skipped",
+        "failed"
+      ],
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
     }
   },
   "required": [
