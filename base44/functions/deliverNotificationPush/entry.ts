@@ -129,6 +129,11 @@ Deno.serve(async req => {
     if (typeof id !== 'string' || !id) return Response.json({skipped:true, reason:'Missing notification ID'});
     const [notification] = await entities.Notification.filter({id}, '-created_date', 1);
     if (!notification || notification.push_accepted_at) return Response.json({skipped:true});
+    // Inbox items can also be created by browsers. Only the platform's
+    // server identity may originate a push, even when the workflow runs as admin.
+    if (!String(notification.created_by_id || '').startsWith('service_')) {
+      return Response.json({skipped:true, reason:'In-app message only'});
+    }
     const userId = notification.user_id || notification.userId;
     const type = notification.type;
     const methods = deliveryMethodsFor(notification, type);

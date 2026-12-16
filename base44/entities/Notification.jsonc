@@ -4,11 +4,25 @@
   "properties": {
     "userId": {
       "type": "string",
-      "description": "User receiving notification"
+      "description": "User receiving notification",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
     },
     "user_id": {
       "type": "string",
-      "description": "User receiving notification (alias)"
+      "description": "User receiving notification (alias)",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
     },
     "user_email": {
       "type": "string"
@@ -112,5 +126,22 @@
       }
     }
   },
-  "required": []
+  "required": [],
+  "rls": {
+    "update": {
+      "$or": [
+        {
+          "data.user_id": "{{user.id}}"
+        },
+        {
+          "data.userId": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
 }

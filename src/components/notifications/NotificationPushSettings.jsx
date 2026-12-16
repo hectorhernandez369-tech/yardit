@@ -34,7 +34,7 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
   const queryClient = useQueryClient();
   const mobile = isYarditMobileApp();
   const verifiedAddress = hasVerifiedPrimaryAddress(user);
-  const { data: preference } = useQuery({
+  const { data: preference, isLoading: loadingPreference } = useQuery({
     queryKey: ["notificationPreference", user?.id],
     queryFn: async () => (await base44.entities.NotificationPreference.filter({ user_id: user.id }, "-created_date", 1))[0] || null,
     enabled: !!user?.id,
@@ -48,11 +48,12 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
 
   const saveMutation = useMutation({
     mutationFn: async (patch) => {
-      const data = { ...patch, user_id: user.id, last_updated_at: new Date().toISOString() };
+      const data = { ...patch, last_updated_at: new Date().toISOString() };
       if (preference?.id) return base44.entities.NotificationPreference.update(preference.id, data);
-      return base44.entities.NotificationPreference.create(data);
+      return base44.entities.NotificationPreference.create({ ...data, user_id: user.id });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notificationPreference", user?.id] }),
+    onError: () => toast.error("Could not save alert settings. Please try again."),
   });
 
   const phoneTest = useMutation({
@@ -70,14 +71,15 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
   const masterPushMutation = useMutation({
     mutationFn: async (enabled) => {
       if (!enabled) {
+        // Turn off delivery first, even if cleanup of an old browser device fails.
+        const data = { native_push_enabled: false, push_enabled: false, last_updated_at: new Date().toISOString() };
+        if (preference?.id) await base44.entities.NotificationPreference.update(preference.id, data);
+        else await base44.entities.NotificationPreference.create({ ...data, user_id: user.id });
         const activeSubscriptions = subscriptions.filter((item) => item.is_active === true);
-        await Promise.all(activeSubscriptions.map((item) => base44.entities.PushSubscription.update(item.id, {
+        await Promise.allSettled(activeSubscriptions.map((item) => base44.entities.PushSubscription.update(item.id, {
           is_active: false,
           updated_at: new Date().toISOString(),
         })));
-        const data = { native_push_enabled: false, push_enabled: false, user_id: user.id, last_updated_at: new Date().toISOString() };
-        if (preference?.id) await base44.entities.NotificationPreference.update(preference.id, data);
-        else await base44.entities.NotificationPreference.create(data);
         return { status: "disabled" };
       }
 
@@ -120,7 +122,7 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
   const pref = { ...defaults, ...(preference || {}) };
   const phoneSelected = pref.native_push_enabled === true;
   const pushEnabled = pref.push_enabled === true && (phoneSelected || (!mobile && !!pushSubscription));
-  const pushBusy = saveMutation.isPending || masterPushMutation.isPending;
+  const pushBusy = loadingPreference || saveMutation.isPending || masterPushMutation.isPending;
 
   return <Card className="border-2 border-[#5DADA5]/30 shadow-sm">
     <CardHeader><CardTitle className="flex items-center gap-2 text-[#2C4F4E]"><Bell className="h-5 w-5" /> Notification Settings</CardTitle></CardHeader>
@@ -139,8 +141,8 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
             aria-label="Enable or disable push notifications"
           />
         </div>
-        {mobile && <p className="mt-2 text-sm text-slate-700">Allow notifications in your phone’s Settings → Apps → Yardit → Notifications. This switch saves your Yardit preference.</p>}
-        {pushEnabled && phoneSelected && (
+        {mobile && <p className="mt-2 text-sm text-slate-700">Allow Yardit notifications in your phone settings. This switch saves your choice for your Yardit account.</p>}
+        {mobile && pushEnabled && phoneSelected && (
           <div className="mt-3 space-y-2 border-t border-[#2C4F4E]/20 pt-3">
             <Button type="button" disabled={phoneTest.isPending || pushBusy} onClick={() => phoneTest.mutate()} className="bg-[#2C4F4E] text-white">
               {phoneTest.isPending ? "Requesting test…" : "Test my phone"}

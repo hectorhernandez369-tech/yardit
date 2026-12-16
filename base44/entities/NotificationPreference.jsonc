@@ -4,7 +4,14 @@
   "properties": {
     "user_id": {
       "type": "string",
-      "description": "User who owns these push preferences"
+      "description": "User who owns these push preferences",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
     },
     "push_enabled": {
       "type": "boolean",
@@ -80,5 +87,19 @@
   },
   "required": [
     "user_id"
-  ]
+  ],
+  "rls": {
+    "create": {
+      "data.user_id": "{{user.id}}"
+    },
+    "read": {
+      "data.user_id": "{{user.id}}"
+    },
+    "update": {
+      "data.user_id": "{{user.id}}"
+    },
+    "delete": {
+      "data.user_id": "{{user.id}}"
+    }
+  }
 }
