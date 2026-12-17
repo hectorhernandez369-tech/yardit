@@ -1,0 +1,44 @@
+{
+  "name": "PN.A18 private owner phone test",
+  "description": "Single owner-requested native notification.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "one_time",
+      "cron_expression": null,
+      "one_time_date": "2026-12-17T04:41:19.960000Z",
+      "timezone": "UTC",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "pn_a18_owner",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "self_test": {
+          "call": "invoke_backend_function",
+          "with": {
+            "function_name": "yarditOwnerCheckPna18",
+            "args": {}
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Test owner phone once"
+          }
+        }
+      }
+    ]
+  }
+}
