@@ -74,6 +74,28 @@
       "type": "boolean",
       "default": false,
       "description": "Whether this collaborator organization is the event primary owner"
+    },
+    "invitation_alert_at": {
+      "type": "string",
+      "format": "date-time",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
+    },
+    "response_alert_at": {
+      "type": "string",
+      "format": "date-time",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
     }
   },
   "required": [

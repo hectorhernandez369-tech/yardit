@@ -15,7 +15,27 @@ export function liveCheckInWindow(timestamp) {
   return { status: 'live', checkin_start_time: { $lte: now }, checkin_end_time: { $gt: now } };
 }
 
-export async function getPublicAlertStop(entities, checkInId) {
+// The public display address and checked_in_by_email are user input.
+// Use the immutable creator and a current assignment to authorize the stop.
+async function mayAnnounceStop(entities, stop, vendor) {
+  const sender = stop.created_by_id;
+  if (!sender) return false;
+  if (sender === vendor.owner_user_id) return true;
+  const [actor] = await entities.User.filter({id:sender}, '-created_date', 1);
+  if (!actor) return false;
+  if (['master','super_master'].includes(actor.role)) return true;
+  const email = actor.email?.trim().toLowerCase();
+  if (!email || !actor.is_verified) return false;
+  const owner = String(vendor.owner_user_id || vendor.owner_email || '').trim().toLowerCase();
+  if (owner === email) return true;
+  const staff = await entities.VendorAuthorizedUser.filter({
+    vendor_account_id:vendor.id, authorized_email:email, status:{$in:['accepted','active']},
+  });
+  return staff.some(row => (row.created_by_id === vendor.owner_user_id ||
+    (owner.includes('@') && row.created_by?.toLowerCase() === owner)) && row.assigned_pin_ids?.includes(stop.vendor_pin_id));
+}
+
+export async function getPublicAlertStop(entities, checkInId, forPush = false) {
   if (typeof checkInId !== 'string' || !checkInId) return null;
   const [checkIn] = await entities.VendorPinCheckIn.filter({ id: checkInId }, '-created_date', 1);
   const timestamp = Date.now();
@@ -29,6 +49,7 @@ export async function getPublicAlertStop(entities, checkInId) {
     }, '-created_date', 1),
   ]);
   if (!pin || !vendor || pin.is_active === false || vendor.is_active === false || latest?.id !== checkInId) return null;
+  if (forPush && !await mayAnnounceStop(entities, checkIn, vendor)) return null;
   return { checkIn, pin, vendor };
 }
 
@@ -44,7 +65,7 @@ function nearbyDistance(stop, area, radius) {
 }
 
 export function matchingVendorAlert(stop, user, follow, globalPref) {
-  if (!user?.id || user.id === stop.vendor.owner_user_id ||
+  if (!user?.id || user.id === stop.checkIn.created_by_id || user.id === stop.vendor.owner_user_id ||
       (user.email && user.email.toLowerCase() === stop.vendor.owner_email?.toLowerCase())) return null;
   const home = getVerifiedVendorAlertHome(user);
   if (follow?.subscription_enabled === true && isVendorFollow(follow)) {

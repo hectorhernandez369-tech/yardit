@@ -1,3 +1,4 @@
+import {notifyVendorInvitation} from "@/lib/vendorInvitationAlerts";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
@@ -86,7 +87,7 @@ export default function InviteVendorsModal({ open, onOpenChange, event, organize
 
     setSending(true);
     const now = new Date().toISOString();
-    await Promise.all(selectedVendors.map(async (vendor) => {
+    const queued = await Promise.all(selectedVendors.map(async (vendor) => {
       const invite = await base44.entities.EventVendorInvite.create({
         event_id: event.id,
         organizer_user_id: organizerUserId,
@@ -97,26 +98,14 @@ export default function InviteVendorsModal({ open, onOpenChange, event, organize
         updated_at: now,
       });
 
-      await base44.entities.Notification.create({
-        userId: vendor.owner_user_id,
-        user_id: vendor.owner_user_id,
-        user_email: vendor.email,
-        title: "Vendor Event Invitation",
-        message: `${event.organizer_business_name || event.title} invited you to join ${event.title}.`,
-        type: "vendor_event_invite",
-        related_entity_type: "VendorEvent",
-        related_entity_id: event.id,
-        metadata: { invite_id: invite.id, event_id: event.id, vendor_business_id: vendor.id },
-        read: false,
-        is_read: false,
-      });
+      return notifyVendorInvitation("event", invite.id);
     }));
 
     setSending(false);
     setSelectedIds([]);
     queryClient.invalidateQueries({ queryKey: ["eventVendorInvites", event.id] });
     onInvited?.();
-    toast.success("Invitations sent");
+    if (queued.every(Boolean)) toast.success("Invitations sent");
     onOpenChange(false);
   };
 

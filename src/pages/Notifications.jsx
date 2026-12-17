@@ -1,3 +1,4 @@
+import VendorInviteActions from "@/components/notifications/VendorInviteActions";
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -109,6 +110,8 @@ export default function NotificationsPage() {
   });
 
   const getNotificationUrl = (notification) => {
+    if (["vendor_event","event_collaboration_invite","event_collaboration_accepted","event_collaboration_declined"].includes(notification.type)
+        && /^\/(VendorEventDashboard|VendorDashboard|VendorEventDetail)\?/.test(notification.deep_link || "")) return notification.deep_link;
     if (notification._isCaseNotif) return createPageUrl("CaseManagement") + `?openCaseId=${notification.case_id}`;
     let url = null;
     const entityId = notification.related_entity_id || notification.metadata?.listing_id || notification.metadata?.sale_listing_id || notification.location_id;
@@ -174,6 +177,7 @@ export default function NotificationsPage() {
           </div>
           <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-center gap-2 mt-2 sm:mt-0">
             <div className="flex gap-2 items-center flex-wrap justify-end">
+              {["vendor_access_invite","vendor_event_invite"].includes(notification.type) && <VendorInviteActions notification={notification} />}
               {notification.type === "co_host_invite" && <><Button size="sm" className="h-8 text-xs bg-green-600 hover:bg-green-700" onClick={(e) => { e.stopPropagation(); coHostInviteMutation.mutate({ notification, action: "accept" }); }}><Check className="w-3 h-3 mr-1" /> Accept</Button><Button size="sm" variant="outline" className="h-8 text-xs text-red-600 border-red-200 hover:bg-red-50" onClick={(e) => { e.stopPropagation(); coHostInviteMutation.mutate({ notification, action: "decline" }); }}><Trash2 className="w-3 h-3 mr-1" /> Decline</Button></>}
               {notification.type === "residential_access_request" && isUnread && <><Button size="sm" className="h-8 text-xs bg-green-600 hover:bg-green-700" onClick={(e) => { e.stopPropagation(); residentialAccessMutation.mutate({ notification, action: "approve" }); }}><Check className="w-3 h-3 mr-1" /> Approve</Button><Button size="sm" variant="outline" className="h-8 text-xs text-red-600 border-red-200 hover:bg-red-50" onClick={(e) => { e.stopPropagation(); residentialAccessMutation.mutate({ notification, action: "deny" }); }}><Trash2 className="w-3 h-3 mr-1" /> Deny</Button></>}
               {isUnread && notification.type !== "co_host_invite" && notification.type !== "residential_access_request" && <Button variant="outline" size="sm" onClick={(e) => { e.stopPropagation(); markReadMutation.mutate(notification); }} className="h-8 text-xs"><Check className="w-3 h-3 mr-1" /> Mark Read</Button>}

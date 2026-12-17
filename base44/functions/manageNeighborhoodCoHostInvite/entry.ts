@@ -1,4 +1,5 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.20';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
+import { queueNeighborhoodAlert } from '../../shared/neighborhoodAlerts.ts';
 
 function clean(value) {
   return String(value || '').trim();
@@ -55,7 +56,7 @@ async function findMatchedHost(base44, organizerUserId, address) {
 async function notifyMatchedHost(base44, invite, matchedHost) {
   if (!matchedHost || invite.host_notification_sent) return;
 
-  await base44.asServiceRole.entities.Notification.create({
+  await queueNeighborhoodAlert(base44, {
     user_id: matchedHost.id,
     userId: matchedHost.id,
     title: 'Neighborhood Sale Co-Host Request',
@@ -188,7 +189,8 @@ Deno.serve(async (req) => {
 
     if (action === 'respond') {
       const inviteId = clean(payload.invite_id);
-      const response = clean(payload.response);
+      // The existing app sends 'active' for acceptance. The invitation stores 'accepted'.
+      const response = payload.response === 'active' ? 'accepted' : clean(payload.response);
       if (!inviteId || !['accepted', 'declined'].includes(response)) {
         return Response.json({ error: 'Invalid invite response.' }, { status: 400 });
       }
@@ -199,10 +201,9 @@ Deno.serve(async (req) => {
         return Response.json({ error: 'Invite not found.' }, { status: 404 });
       }
 
-      const currentAddress = normalizeAddress(user);
       const currentAddressKey = [clean(user.street_address).toLowerCase(), clean(user.city).toLowerCase(), clean(user.state).toLowerCase(), clean(user.zip_code).toLowerCase()].join('|');
 
-      if (invite.host_user_id && invite.host_user_id !== user.id && invite.address_key !== currentAddressKey) {
+      if (invite.host_user_id ? invite.host_user_id !== user.id : invite.address_key !== currentAddressKey) {
         return Response.json({ error: 'This invite is not assigned to your confirmed address.' }, { status: 403 });
       }
 
@@ -210,7 +211,9 @@ Deno.serve(async (req) => {
         return Response.json({ error: 'Please confirm your address before responding.' }, { status: 400 });
       }
 
-      await base44.asServiceRole.entities.NeighborhoodCoHostInvite.update(invite.id, {
+      const changed = await base44.asServiceRole.entities.NeighborhoodCoHostInvite.updateMany({
+        id: invite.id, status: 'pending', ...(invite.host_user_id ? { host_user_id: user.id } : { address_key: currentAddressKey }),
+      }, { $set: {
         status: response,
         responded_at: new Date().toISOString(),
         host_user_id: user.id,
@@ -218,7 +221,8 @@ Deno.serve(async (req) => {
         host_name: user.full_name || user.email,
         address_lat: user.address_lat,
         address_lng: user.address_lng,
-      });
+      } });
+      if (changed.updated !== 1) return Response.json({ error: 'This invite has already been handled.' }, { status: 409 });
 
       if (response === 'accepted' && invite.related_listing_id) {
         await base44.asServiceRole.entities.Listing.update(invite.related_listing_id, {
@@ -228,7 +232,7 @@ Deno.serve(async (req) => {
         });
       }
 
-      await base44.asServiceRole.entities.Notification.create({
+      await queueNeighborhoodAlert(base44, {
         user_id: invite.organizer_user_id,
         userId: invite.organizer_user_id,
         title: response === 'accepted' ? 'Co-Host Accepted' : 'Co-Host Declined',
@@ -236,6 +240,7 @@ Deno.serve(async (req) => {
           ? `${user.full_name || user.email} accepted your Neighborhood Sale co-host request.`
           : `${user.full_name || user.email} declined your Neighborhood Sale co-host request.`,
         type: response === 'accepted' ? 'co_host_accept' : 'co_host_decline',
+        deep_link: '/MyListings',
         related_entity_type: 'NeighborhoodCoHostInvite',
         related_entity_id: invite.id,
         metadata: {

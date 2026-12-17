@@ -1,4 +1,5 @@
-import { createClientFromRequest } from "npm:@base44/sdk@0.8.31";
+import {queueVendorInvitation} from "../../shared/vendorInvitationAlerts.ts";
+import { createClientFromRequest } from "npm:@base44/sdk@0.8.67";
 
 const blockedInviteStatuses = new Set([
   "invited",
@@ -106,6 +107,8 @@ Deno.serve(async (req) => {
       updated_at: now,
     });
 
+    await queueVendorInvitation(base44.asServiceRole.entities, user, "request", request.id)
+      .catch(() => console.warn("Vendor application alert unavailable"));
     return Response.json({ success: true, request });
   } catch (error) {
     console.error("[submitVendorEventJoinRequest]", error);

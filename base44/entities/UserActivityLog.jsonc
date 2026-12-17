@@ -2,6 +2,11 @@
   "name": "UserActivityLog",
   "type": "object",
   "properties": {
+    "notification_claimed_at": {
+      "type": "string",
+      "format": "date-time",
+      "rls": { "update": { "user_condition": { "role": "admin" } } }
+    },
     "user_id": {
       "type": "string",
       "description": "Authenticated user ID for the activity event"

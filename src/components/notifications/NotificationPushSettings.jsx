@@ -6,11 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { hasVerifiedPrimaryAddress } from "@/lib/trustActions";
-import { enablePushPromptSubscription } from "@/lib/pushPromptActions";
+import { enablePushPromptSubscription, phonePromptKey } from "@/lib/pushPromptActions";
 import PushCategoryRow from "./PushCategoryRow";
 import AlertsPushGroup from "./AlertsPushGroup";
 import VendorSubscriptionManager from "./VendorSubscriptionManager";
-import { isYarditMobileApp } from "@/lib/phoneAlerts";
+import { getAlertPreferences, isYarditMobileApp, saveAlertPreferences } from "@/lib/phoneAlerts";
 import { Button } from "@/components/ui/button";
 import PushDebugPanel from "./PushDebugPanel";
 
@@ -23,6 +23,7 @@ const defaults = {
   safety_alerts_push_enabled: true,
   support_alerts_push_enabled: true,
   policy_alerts_push_enabled: true,
+  saved_listing_push_enabled: false,
   listings_near_me_push_enabled: false,
   listings_near_me_radius_miles: 2,
   vendor_near_me_push_enabled: false,
@@ -34,9 +35,9 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
   const queryClient = useQueryClient();
   const mobile = isYarditMobileApp();
   const verifiedAddress = hasVerifiedPrimaryAddress(user);
-  const { data: preference, isLoading: loadingPreference } = useQuery({
+  const { data: preference, isLoading: loadingPreference, isError: preferenceError, refetch } = useQuery({
     queryKey: ["notificationPreference", user?.id],
-    queryFn: async () => (await base44.entities.NotificationPreference.filter({ user_id: user.id }, "-created_date", 1))[0] || null,
+    queryFn: () => getAlertPreferences(user),
     enabled: !!user?.id,
   });
   const { data: subscriptions = [] } = useQuery({
@@ -47,11 +48,7 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
   const pushSubscription = subscriptions.find((item) => item.permission_status === "enabled" && item.is_active === true && item.onesignal_subscription_id);
 
   const saveMutation = useMutation({
-    mutationFn: async (patch) => {
-      const data = { ...patch, last_updated_at: new Date().toISOString() };
-      if (preference?.id) return base44.entities.NotificationPreference.update(preference.id, data);
-      return base44.entities.NotificationPreference.create({ ...data, user_id: user.id });
-    },
+    mutationFn: (patch) => saveAlertPreferences(user, patch),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["notificationPreference", user?.id] }),
     onError: () => toast.error("Could not save alert settings. Please try again."),
   });
@@ -72,9 +69,7 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
     mutationFn: async (enabled) => {
       if (!enabled) {
         // Turn off delivery first, even if cleanup of an old browser device fails.
-        const data = { native_push_enabled: false, push_enabled: false, last_updated_at: new Date().toISOString() };
-        if (preference?.id) await base44.entities.NotificationPreference.update(preference.id, data);
-        else await base44.entities.NotificationPreference.create({ ...data, user_id: user.id });
+        await saveAlertPreferences(user, { native_push_enabled: false, push_enabled: false });
         const activeSubscriptions = subscriptions.filter((item) => item.is_active === true);
         await Promise.allSettled(activeSubscriptions.map((item) => base44.entities.PushSubscription.update(item.id, {
           is_active: false,
@@ -92,6 +87,7 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
         queryClient.invalidateQueries({ queryKey: ["vendorAlertDeviceReady", user?.id] }),
       ]);
       if (!enabled) {
+        if (mobile) localStorage.setItem(phonePromptKey(user.id), "true");
         toast.success("Push notifications disabled.");
         return;
       }
@@ -122,17 +118,20 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
   const pref = { ...defaults, ...(preference || {}) };
   const phoneSelected = pref.native_push_enabled === true;
   const pushEnabled = pref.push_enabled === true && (phoneSelected || (!mobile && !!pushSubscription));
-  const pushBusy = loadingPreference || saveMutation.isPending || masterPushMutation.isPending;
+  const pushBusy = loadingPreference || preferenceError || saveMutation.isPending || masterPushMutation.isPending;
 
   return <Card className="border-2 border-[#5DADA5]/30 shadow-sm">
     <CardHeader><CardTitle className="flex items-center gap-2 text-[#2C4F4E]"><Bell className="h-5 w-5" /> Notification Settings</CardTitle></CardHeader>
     <CardContent className="space-y-4">
-      <p className="text-sm text-slate-600">Choose which enabled push alerts you want to receive. Bell/history notifications are kept separately.</p>
+      <p className="text-sm text-slate-600">Choose your push alerts. Your notification history stays available in Yardit.</p>
+      {preferenceError && <p role="alert" className="text-sm text-red-700">
+        Couldn’t load alert settings. <button type="button" className="underline" onClick={() => refetch()}>Try again</button>
+      </p>}
       <div className="rounded-2xl bg-[#F3E6CF] p-4">
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="font-bold text-[#2C4F4E]">{mobile ? "Phone notifications" : "Push notifications"}</p>
-            <p className="mt-1 text-xs text-slate-600">{pushEnabled ? (phoneSelected ? "Phone alerts selected" : "Enabled") : "Disabled"}</p>
+            <p className="mt-1 text-xs text-slate-600">{preferenceError ? "Unavailable" : loadingPreference ? "Loading…" : pushEnabled ? (phoneSelected ? "Phone alerts selected" : "Enabled") : "Disabled"}</p>
           </div>
           <Switch
             checked={pushEnabled}
@@ -141,7 +140,9 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
             aria-label="Enable or disable push notifications"
           />
         </div>
-        {mobile && <p className="mt-2 text-sm text-slate-700">Allow Yardit notifications in your phone settings. This switch saves your choice for your Yardit account.</p>}
+        {mobile && <p className="mt-2 text-sm text-slate-700">Allow Yardit notifications in your phone settings. {pushEnabled
+          ? "Turning this off stops push alerts for your account."
+          : "Turn this on to send your selected alerts to phones signed in to Yardit instead of your browser."}</p>}
         {mobile && pushEnabled && phoneSelected && (
           <div className="mt-3 space-y-2 border-t border-[#2C4F4E]/20 pt-3">
             <Button type="button" disabled={phoneTest.isPending || pushBusy} onClick={() => phoneTest.mutate()} className="bg-[#2C4F4E] text-white">
@@ -155,8 +156,10 @@ export default function NotificationPushSettings({ user, onVerifyAddress }) {
       </div>
       {!mobile && !phoneSelected && <PushDebugPanel user={user} storedSubscriptionId={pushSubscription?.onesignal_subscription_id} />}
       <AlertsPushGroup pref={pref} onGroupChange={(value) => guardedToggle("alerts_push_enabled", value)} onItemChange={guardedToggle} disabled={pushBusy} />
-      <PushCategoryRow title="Listings Near Me" description="Get push alerts when new yard sales, neighborhood sales, or events appear near your verified address." checked={pref.listings_near_me_push_enabled} disabled={pushBusy} onCheckedChange={(value) => guardedToggle("listings_near_me_push_enabled", value)} radius={pref.listings_near_me_radius_miles} onRadiusChange={(value) => saveMutation.mutate({ listings_near_me_radius_miles: value })} note={!verifiedAddress ? "Requires a verified address." : ""} />
+      <PushCategoryRow title="Saved listings opening" description="Get an alert when a saved sale or event opens." checked={pref.saved_listing_push_enabled} disabled={pushBusy} onCheckedChange={(value) => guardedToggle("saved_listing_push_enabled", value)} />
+      <PushCategoryRow title="Listings Near Me" description="Get one daily summary of sales and events happening near your verified address." checked={pref.listings_near_me_push_enabled} disabled={pushBusy} onCheckedChange={(value) => guardedToggle("listings_near_me_push_enabled", value)} radius={pref.listings_near_me_radius_miles} onRadiusChange={(value) => saveMutation.mutate({ listings_near_me_radius_miles: value })} note={!verifiedAddress ? "Requires a verified address." : ""} />
       <PushCategoryRow title="Vendor Check-Ins Near Me" description="Get push alerts when vendors check in near your verified address." checked={pref.vendor_near_me_push_enabled} disabled={pushBusy} onCheckedChange={(value) => guardedToggle("vendor_near_me_push_enabled", value)} radius={pref.vendor_near_me_radius_miles} onRadiusChange={(value) => saveMutation.mutate({ vendor_near_me_radius_miles: value })} note={!verifiedAddress ? "Requires a verified address." : ""} />
+      <PushCategoryRow title="Yardit announcements" description="Get optional news and launch announcements from Yardit." checked={pref.marketing_push_enabled === true} disabled={pushBusy} onCheckedChange={(value) => guardedToggle("marketing_push_enabled", value)} />
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><h4 className="mb-2 font-bold text-[#2C4F4E]">Vendors you follow</h4><VendorSubscriptionManager user={user} /></div>
     </CardContent>
   </Card>;

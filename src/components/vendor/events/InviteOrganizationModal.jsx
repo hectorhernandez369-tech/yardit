@@ -1,3 +1,4 @@
+import {notifyVendorInvitation} from "@/lib/vendorInvitationAlerts";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
@@ -62,22 +63,10 @@ export default function InviteOrganizationModal({ open, onOpenChange, event, cur
       status: "pending",
       is_primary_owner: false,
     });
-    await base44.entities.Notification.create({
-      userId: organization.owner_user_id,
-      user_id: organization.owner_user_id,
-      user_email: organization.owner_email || organization.email,
-      title: "Event Collaboration Invitation",
-      message: `${event.organizer_business_name || "An organizer"} invited ${organization.business_name} to collaborate on ${event.title}.`,
-      type: "event_collaboration_invite",
-      related_entity_type: "VendorEvent",
-      related_entity_id: event.id,
-      metadata: { event_id: event.id, collaborator_id: collaborator.id, organization_id: organization.id, role },
-      read: false,
-      is_read: false,
-    });
+    const queued = await notifyVendorInvitation("collaborator", collaborator.id);
     queryClient.invalidateQueries({ queryKey: ["eventCollaborators", event.id] });
     setSendingId("");
-    toast.success("Organization invited");
+    if (queued) toast.success("Organization invited");
     onInvited?.();
   };
 

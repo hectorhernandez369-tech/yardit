@@ -4,12 +4,12 @@ import { Switch } from "@/components/ui/switch";
 import PushCategoryRow from "./PushCategoryRow";
 
 const ALERT_ITEMS = [
-  ["account_alerts_push_enabled", "Account Alerts", "Login, profile, account status, and important account notices."],
-  ["billing_alerts_push_enabled", "Billing Alerts", "Payments, receipts, upgrades, renewals, and billing issues."],
+  ["account_alerts_push_enabled", "Account Alerts", "Your yard sale opening time and important Neighborhood Sale updates."],
+  ["billing_alerts_push_enabled", "Billing Alerts", "Neighborhood Sale payment retries and cancellations."],
   ["approval_alerts_push_enabled", "Approval Alerts", "Listing, vendor, event, invite, and approval updates."],
-  ["safety_alerts_push_enabled", "Safety Alerts", "Reports, safety reviews, removals, and urgent trust notices."],
-  ["support_alerts_push_enabled", "Support Alerts", "Support tickets, case updates, assignments, and admin replies."],
-  ["policy_alerts_push_enabled", "Policy Notices", "Policy, terms, feature, and platform rule notices."]
+  ["safety_alerts_push_enabled", "Safety Alerts", "Listing removals and urgent reports for authorized staff."],
+  ["support_alerts_push_enabled", "Support Alerts", "Support replies, requests for information, and case resolutions."],
+  ["policy_alerts_push_enabled", "Policy Notices", "Changes to Yardit’s terms and privacy policy."]
 ];
 
 export default function AlertsPushGroup({ pref, onGroupChange, onItemChange, disabled }) {

@@ -1,4 +1,5 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.20';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
+import { queueNeighborhoodAlert } from '../../shared/neighborhoodAlerts.ts';
 
 function clean(value) {
   return String(value || '').trim();
@@ -27,9 +28,9 @@ Deno.serve(async (req) => {
 
     let matched = 0;
     for (const invite of pendingInvites) {
-      if (invite.host_notification_sent && invite.host_user_id === user.id) continue;
+      if (invite.host_notification_sent || (invite.host_user_id && invite.host_user_id !== user.id)) continue;
 
-      await base44.asServiceRole.entities.Notification.create({
+      await queueNeighborhoodAlert(base44, {
         user_id: user.id,
         userId: user.id,
         title: 'Neighborhood Sale Co-Host Request',

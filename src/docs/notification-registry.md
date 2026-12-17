@@ -1,6 +1,6 @@
 # Yardit Notification Registry
 
-This registry is the authoritative reference for Yardit notification development as of 2026-06-24. Every notification must define recipient, trigger, delivery method, type, title/message pattern, and deep link where applicable.
+This registry is the authoritative reference for Yardit notification development as of 2026-12-16. Every notification must define recipient, trigger, delivery method, type, title/message pattern, and deep link where applicable.
 
 ## Delivery Methods
 
@@ -13,7 +13,7 @@ This registry is the authoritative reference for Yardit notification development
 
 | Notification Type | Recipient | Trigger | Delivery Method | Current Status |
 | --- | --- | --- | --- | --- |
-| nearby_listings_daily_digest | Users with Listings Near Me enabled | Daily 5:00 AM summary of listings opening today inside the user's radius | Push | Active |
+| nearby_listings_daily_digest | Users with Listings Near Me enabled | Daily 5 AM Pacific summary of listings opening today inside the user's radius | Push | Active |
 | listing_open | Listing owner | User-selected open time, not generic active-status transition | Push + Bell | Active |
 | listing_status_change | Listing owner | Admin changes listing status | Bell | Active |
 | listing_removed | Listing owner | Admin hides/removes/suspends listing | Push + Bell | Active |
@@ -28,15 +28,15 @@ This registry is the authoritative reference for Yardit notification development
 | neighborhood_sale_payment_succeeded | Organizer | Neighborhood Sale charge succeeds | Bell | Active |
 | neighborhood_sale_payment_retry_scheduled | Organizer | Neighborhood Sale charge fails and retry is scheduled | Push + Bell | Active |
 | neighborhood_sale_payment_failed_cancelled | Organizer | Neighborhood Sale payment fails and the event is cancelled | Push + Bell | Active |
-| neighborhood_sale_fallback_applied | Organizer | Consented Premium Yard Sale fallback is applied | Bell | Active |
+| neighborhood_sale_fallback_applied | Organizer | Consented Premium Yard Sale fallback is applied | Push + Bell | Active |
 | neighborhood_sale_fallback_cancelled | Organizer | Neighborhood Sale cancels by fallback choice or unavailable host listing | Push + Bell | Active |
 | vendor_account | Vendor owner / authorized user | Vendor account lifecycle update | Bell | Active |
 | vendor_event | Vendor participant / organizer | Vendor event update | Push + Bell | Active |
 | vendor_event_invite | Invited vendor | Organizer invites vendor to event | Push + Bell | Active |
 | event_collaboration_invite | Invited organization | Event collaboration invitation | Push + Bell | Active |
 | vendor_access_invite | Invited vendor staff user | Vendor owner invites user to vendor account | Push + Bell | Active |
-| vendor_checkin | Users near a live vendor check-in | Vendor checks in at a public live location | Push | Active |
-| vendor_subscription | Users subscribed to a vendor | Subscribed vendor checks in | Push | Active |
+| vendor_checkin | Users near a live vendor check-in | Vendor checks in at a public live location | Push + Bell | Active |
+| vendor_subscription | Users subscribed to a vendor | Subscribed vendor checks in within the subscriber’s radius | Push + Bell | Active |
 | report_received | Reporting user | User submits report | Bell | Active |
 | admin_report | Admin Inbox | Report creates or updates an admin review item | Admin Inbox | Active |
 | admin_case | Admin Inbox | Case assignment, escalation, submission, or review action | Admin Inbox | Active |
@@ -44,16 +44,32 @@ This registry is the authoritative reference for Yardit notification development
 | admin_vendor_account_auto_created | Admin Inbox | Master admin vendor account is auto-provisioned | Admin Inbox | Active |
 | admin_billing | Admin Inbox | Routine billing log/payment audit event | Admin Inbox | Active |
 | account_update | Affected user | Account/profile/employee ID/permission update | Bell | Active |
+| payment_webhook_failure | Critical admins | Payment webhook failure or unrecoverable system payment issue | Push + Admin Inbox | Active |
+| account_created | Newly registered user after account exists | Successful account registration/onboarding completion | Bell | Active |
+| saved_listing_active | User who saved/tracked listing | Saved listing opens with reminders enabled | Push + Bell | Active |
+| co_host_accept | organizer | Your co-host accepted the invitation. | Push + Bell | Active |
+| co_host_decline | organizer | Your co-host declined the invitation. | Push + Bell | Active |
+| removed_from_neighborhood | participant | Your listing is no longer participating. | Push + Bell | Active |
+| neighborhood_sale_canceled | participant | The organizer canceled the sale. | Push + Bell | Active |
+| neighborhood_rescue_ready | participant | Choose what happens to your listing after cancellation. | Push + Bell | Active |
+| event_collaboration_accepted | event organizer | An organization accepted your invitation. | Push + Bell | Active |
+| event_collaboration_declined | event organizer | An organization declined your invitation. | Push + Bell | Active |
+| support_reply | ticket owner | Yardit replied to your request by email. | Push + Bell | Active |
+| support_status | ticket owner | Your support request needs a reply or has been resolved or closed. | Push + Bell | Active |
+| admin_listing_created | active master administrators | An administrator created a listing. | Push + Bell | Active |
+| halloween_assisted_approval | assisted owner | Review your assisted Halloween spot. | Push + Bell | Active |
+| admin_test_push | active test administrators | An administrator requested an alert test. | Push + Bell | Active |
+| yardit_announcement | announcement subscribers | A master administrator sent an announcement. | Push + Bell | Active |
+| policy_notice | users with policy notices enabled | An administrator announced updated terms or privacy policy. | Push + Bell | Active |
+
+Native delivery requires the account push switch and explicit phone opt-in. The sender rechecks current settings before dispatch. Only server-created records from approved producers may trigger a push. Administrators send announcements and policy notices manually. Welcome messages stay in the inbox. Vendor deposit alerts require a real payment event before activation.
 
 ## Future / Reserved
 
 | Notification Type | Recipient | Trigger | Delivery Method | Current Status |
 | --- | --- | --- | --- | --- |
-| saved_listing_active | User who saved/tracked listing | Saved listing reaches open time | Push + Bell | Future |
-| payment_webhook_failure | Critical admins | Payment webhook failure or unrecoverable system payment issue | Push + Admin Inbox | Future |
 | billing_cycles | Billing/admin history | Recurring billing cycle log or renewal event | Admin Inbox | Future |
 | reserve_deposit | Vendor event participant / organizer | Vendor event reserve deposit workflow | Push + Bell | Future |
-| account_created | Newly registered user after account exists | Successful account registration/onboarding completion | Bell | Future |
 
 ## Deprecated / Legacy Mapping
 

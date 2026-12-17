@@ -116,21 +116,7 @@ export default function JoinNeighborhoodSale() {
           origin_sale_listing_id: sale.id,
         });
 
-        await base44.entities.Notification.create({
-          userId: user.id,
-          user_id: user.id,
-          title: "Join Request Sent",
-          message: "Your yard sale request has been sent to the Neighborhood Sale organizer.",
-          type: "join_request_sent",
-          metadata: {
-            sale_listing_id: sale.id,
-            requester_listing_id: existingListing.id,
-            requester_user_id: user.id,
-            event_title: sale.title,
-          },
-        });
-
-        return await base44.entities.JoinRequest.create({
+        const request = await base44.entities.JoinRequest.create({
           listingId: existingListing.id,
           saleListingId: sale.id,
           requesterUserId: user.id,
@@ -138,6 +124,22 @@ export default function JoinNeighborhoodSale() {
           status: "pending",
           participant_origin_snapshot: "existing_listing",
         });
+        await base44.entities.Notification.create({
+          userId: user.id,
+          user_id: user.id,
+          title: "Join Request Sent",
+          message: "Your yard sale request has been sent to the Neighborhood Sale organizer.",
+          type: "join_request_sent",
+          delivery_methods: ["bell"],
+          metadata: {
+            join_request_id: request.id,
+            sale_listing_id: sale.id,
+            requester_listing_id: existingListing.id,
+            requester_user_id: user.id,
+            event_title: sale.title,
+          },
+        }).catch(() => {});
+        return request;
       }
 
       // Participant listing keeps its OWN dates — do not copy sale dates.
@@ -176,21 +178,7 @@ export default function JoinNeighborhoodSale() {
         listingNumber: buildListingNumber(verifiedUser.state, verifiedUser.zip_code),
       });
 
-      await base44.entities.Notification.create({
-        userId: user.id,
-        user_id: user.id,
-        title: "Join Request Sent",
-        message: "Your request to join the Neighborhood Sale has been sent.",
-        type: "join_request_sent",
-        metadata: {
-          sale_listing_id: sale.id,
-          requester_listing_id: inviteListing.id,
-          requester_user_id: user.id,
-          event_title: sale.title,
-        },
-      });
-
-      return await base44.entities.JoinRequest.create({
+      const request = await base44.entities.JoinRequest.create({
         listingId: inviteListing.id,
         saleListingId: sale.id,
         requesterUserId: user.id,
@@ -198,6 +186,22 @@ export default function JoinNeighborhoodSale() {
         status: "pending",
         participant_origin_snapshot: "neighborhood_join",
       });
+      await base44.entities.Notification.create({
+        userId: user.id,
+        user_id: user.id,
+        title: "Join Request Sent",
+        message: "Your request to join the Neighborhood Sale has been sent.",
+        type: "join_request_sent",
+        delivery_methods: ["bell"],
+        metadata: {
+          join_request_id: request.id,
+          sale_listing_id: sale.id,
+          requester_listing_id: inviteListing.id,
+          requester_user_id: user.id,
+          event_title: sale.title,
+        },
+      }).catch(() => {});
+      return request;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["join_requests"] });

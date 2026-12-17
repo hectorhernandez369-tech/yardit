@@ -323,12 +323,12 @@ export const AuthProvider = ({ children }) => {
     }).catch(() => null);
 
     const createdAt = new Date(user.created_date || 0).getTime();
-    const wasJustCreated = createdAt && Date.now() - createdAt <= 15 * 60 * 1000;
+    const wasJustCreated = createdAt > 0 && Date.now() - createdAt <= 15 * 60 * 1000;
 
     if (!wasJustCreated) return;
 
-    base44.entities.UserActivityLog.filter({ user_id: user.id, event_type: "account_created" }).then((existing) => {
-      if (existing.length > 0) return;
+    base44.entities.UserActivityLog.filter({ user_id: user.id, created_by_id: user.id, event_type: "account_created" }, "created_date", 1).then((existing) => {
+      if (existing.length > 0) return existing[0];
       return logUserActivity({
         user_id: user.id,
         event_type: "account_created",
@@ -337,6 +337,10 @@ export const AuthProvider = ({ children }) => {
         target_id: user.id,
         source_page: window.location.pathname,
       });
+    }).then(event => {
+      if (event?.id && !event.notification_claimed_at) {
+        return base44.functions.invoke("notifyAccountActivity", { kind: "welcome" });
+      }
     }).catch(() => null);
   }, [isAuthenticated, user]);
 

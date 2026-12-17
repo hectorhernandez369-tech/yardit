@@ -180,97 +180,24 @@ export default function ReportModal({ listingId, targetType = "listing", onClose
               created_at: now,
             });
 
-            // Push + Admin Inbox alert for all active administrators.
-            // The notification registry marks admin_safety_priority as push-enabled.
-            const adminProfiles = await base44.entities.AdminProfile.list();
-            const safetyAdmins = (adminProfiles || []).filter((profile) => profile.is_active === true);
-
-            const title = safetyPriority === "critical"
-              ? "Critical Yardit safety report"
-              : "High-priority Yardit safety report";
-            const message = `${data.reason_label || reasonCode}: prompt human review is required.`;
-            const deepLink = "/AdminLite?section=astra";
-
-            await Promise.all(safetyAdmins.flatMap((profile) => {
-              return [
-                base44.entities.Notification.create({
-                  user_id: profile.user_id,
-                  userId: profile.user_id,
-                  user_email: profile.email,
-                  title,
-                  message,
-                  type: "admin_safety_priority",
-                  related_entity_type: "report",
-                  related_entity_id: report.id,
-                  recipient: "critical administrators",
-                  trigger: "high_or_critical_safety_report",
-                  delivery_methods: ["push", "admin_inbox"],
-                  deep_link: deepLink,
-                  dedupe_key: `admin_safety_priority:${report.id}:${profile.user_id}`,
-                  registry_status: "active",
-                  registry_version: "2026-06-24",
-                  read: false,
-                  is_read: false,
-                }),
-                base44.entities.AdminInboxItem.create({
-                  recipient_admin_id: profile.user_id,
-                  recipient_role: profile.role_label,
-                  type: "admin_safety_priority",
-                  category: "reports",
-                  title,
-                  message,
-                  priority: safetyPriority === "critical" ? "critical" : "high",
-                  status: "unread",
-                  related_entity_type: "report",
-                  related_entity_id: report.id,
-                  deep_link: deepLink,
-                  metadata: {
-                    reason_code: reasonCode,
-                    listing_id: listingId,
-                    triage_priority: safetyPriority,
-                  },
-                }),
-              ];
-            }));
-
-            // Real web/PWA push is delivered by Yardit's existing Notification-create workflow.
-            // Each admin Notification above has delivery_methods including "push", so the
-            // established deliverNotificationPush backend handles OneSignal targeting,
-            // preferences, dedupe, and delivery logging without a second push path.
+            // The Report creation workflow routes privileged alerts from the saved record.
           }
         } catch (safetyAlertError) {
           console.error("Safety alert triage failed after report creation:", safetyAlertError);
         }
 
         if (data.performRemoval && neighborhoodRemovalContext) {
-          await base44.entities.JoinRequest.update(neighborhoodRemovalContext.joinRequestId, {
-            status: "denied",
-            removed_by_eo: true,
-            removed_at: new Date().toISOString(),
-            removal_reason: data.reason_code || "safety_report",
-          });
-
-          await base44.entities.Listing.update(neighborhoodRemovalContext.requesterListingId, {
-            neighborhood_join_status: "denied",
-            neighborhood_sale_id: null,
-            payment_intent_status: "none",
-          });
-
-          await base44.entities.Notification.create({
-            userId: neighborhoodRemovalContext.requesterUserId,
-            user_id: neighborhoodRemovalContext.requesterUserId,
-            title: "Removed from Neighborhood Sale",
-            message: `${neighborhoodRemovalContext.eventTitle || "Neighborhood Sale"}: you were removed for a safety report review.`,
-            type: "removed_from_neighborhood",
-            metadata: {
-              sale_listing_id: neighborhoodRemovalContext.saleListingId,
-              requester_listing_id: neighborhoodRemovalContext.requesterListingId,
-              requester_user_id: neighborhoodRemovalContext.requesterUserId,
-              event_title: neighborhoodRemovalContext.eventTitle,
-            },
-            read: false,
-            is_read: false,
-          });
+          try {
+            const removal = await base44.functions.invoke("respondToJoinRequest", {
+              requestId: neighborhoodRemovalContext.joinRequestId,
+              saleListingId: neighborhoodRemovalContext.saleListingId,
+              action: "remove",
+              reportId: report.id,
+            });
+            if (!removal.data?.success) throw new Error("Could not remove participant.");
+          } catch {
+            toast.error("Report saved. Check the Neighborhood Sale to confirm whether the participant was removed.");
+          }
         }
 
         // Reporter Confirmation Notification

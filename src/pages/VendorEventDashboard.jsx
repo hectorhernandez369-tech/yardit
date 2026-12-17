@@ -1,3 +1,4 @@
+import {notifyVendorInvitation} from "@/lib/vendorInvitationAlerts";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
@@ -112,12 +113,14 @@ export default function VendorEventDashboard() {
       approved_request_id: request.id,
       created_at: new Date().toISOString(),
     });
+    await notifyVendorInvitation("request", request.id);
     toast.success("Vendor approved");
     refresh();
   };
 
   const denyRequest = async (request) => {
     await base44.entities.EventVendorRequest.update(request.id, { status: "denied", updated_at: new Date().toISOString() });
+    await notifyVendorInvitation("request", request.id);
     toast.success("Request denied");
     refresh();
   };

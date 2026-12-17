@@ -289,12 +289,16 @@ export default function AdminSupportAI({ user }) {
         body: item.suggested_reply,
       });
 
-      await base44.entities.TicketAction.create({
+      const replyAction = await base44.entities.TicketAction.create({
         ticket_id: ticket.id,
         admin_id: user?.id,
         action: "AI draft reply emailed",
         details: `Reply sent to ${ticket.email}`,
       });
+
+      // Only a completed email action can trigger the customer alert.
+      await base44.functions.invoke("notifyAccountActivity", { kind: "support", action_id: replyAction.id })
+        .catch(() => toast.warning("Email sent. The Yardit notice could not be queued."));
 
       await base44.entities.SupportTicketComment.create({
         ticket_id: ticket.id,

@@ -1,3 +1,4 @@
+import VendorInviteActions from "@/components/notifications/VendorInviteActions";
 import React from "react";
 import { base44 } from "@/api/base44Client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -36,82 +37,36 @@ export default function NotificationList({ notifications, onMarkAllRead, onClose
   });
 
   const respondToRequestMutation = useMutation({
-    mutationFn: async ({ notificationId, action, requesterEmail, eventTitle, notification }) => {
-      const reqUserId = notification?.metadata?.requester_user_id || requesterEmail;
-      const reqListingId = notification?.metadata?.requester_listing_id;
-      const saleListingId = notification?.metadata?.sale_listing_id;
-
-      if (action === "accept") {
-      if (reqListingId) {
-        await base44.entities.Listing.update(reqListingId, {
-          neighborhood_join_status: "approved",
-          payment_intent_status: "none",
-          hold_deadline_at: null,
-          activation_status: "active"
-        });
-
-          const reqs = await base44.entities.JoinRequest.filter({
-            listingId: reqListingId,
-            ...(saleListingId ? { saleListingId } : {})
-          });
-
-          if (reqs && reqs.length > 0) {
-            await base44.entities.JoinRequest.update(reqs[0].id, { status: "approved" });
-          }
-        }
-
-        await base44.entities.Notification.create({
-          userId: reqUserId,
-          user_id: reqUserId,
-          title: "Neighborhood Sale Request",
-          message: `Approved — you joined ${eventTitle}.`,
-          type: "join_request_accepted",
-          related_entity_type: "listing",
-          related_entity_id: saleListingId,
-          read: false,
-          is_read: false
-        });
-      } else {
-        if (reqListingId) {
-          await base44.entities.Listing.update(reqListingId, {
-            neighborhood_join_status: "denied"
-          });
-
-          const reqs = await base44.entities.JoinRequest.filter({
-            listingId: reqListingId,
-            ...(saleListingId ? { saleListingId } : {})
-          });
-
-          if (reqs && reqs.length > 0) {
-            await base44.entities.JoinRequest.update(reqs[0].id, { status: "denied" });
-          }
-        }
-
-        await base44.entities.Notification.create({
-          userId: reqUserId,
-          user_id: reqUserId,
-          title: "Neighborhood Sale Request",
-          message: "Request denied. Complete payment to activate listing.",
-          type: "join_request_denied",
-          related_entity_type: "listing",
-          related_entity_id: saleListingId,
-          read: false,
-          is_read: false
-        });
+    mutationFn: async ({ notification, action }) => {
+      const metadata = notification.metadata || {};
+      const saleListingId = metadata.sale_listing_id;
+      let requestId = metadata.join_request_id;
+      if (!requestId && saleListingId && metadata.requester_listing_id) {
+        const rows = await base44.entities.JoinRequest.filter({
+          listingId: metadata.requester_listing_id, saleListingId, status: "pending",
+        }, "-created_date", 2);
+        if (rows.length === 1) requestId = rows[0].id;
       }
-
-      await base44.entities.Notification.update(notificationId, {
-        read: true,
-        is_read: true,
-        type: "join_request_resolved",
-        message: `You ${action === "accept" ? "approved" : "denied"} the join request for ${eventTitle}.`
+      if (!requestId || !saleListingId) throw new Error("Open the Neighborhood Sale to review the current requests.");
+      const response = await base44.functions.invoke("respondToJoinRequest", {
+        requestId, saleListingId, action: action === "accept" ? "approve" : "deny",
       });
+      if (!response.data?.success) throw new Error(response.data?.error || "Could not respond to request.");
+      if (!notification.dedupe_key) {
+        // Pre-upgrade notifications do not have a server lookup key.
+        await base44.entities.Notification.update(notification.id, {
+          read: true, is_read: true, type: "join_request_resolved",
+          message: `You ${action === "accept" ? "approved" : "denied"} the join request.`,
+        }).catch(() => {});
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      queryClient.invalidateQueries({ queryKey: ["joinRequests"] });
       queryClient.invalidateQueries({ queryKey: ["listings"] });
       toast.success("Response sent");
-    }
+    },
+    onError: (error) => toast.error(error?.response?.data?.error || error.message || "Could not respond to request."),
   });
 
   const coHostInviteMutation = useMutation({
@@ -136,57 +91,6 @@ export default function NotificationList({ notifications, onMarkAllRead, onClose
       toast.success(variables.action === "approve" ? "Household access approved" : "Household access denied");
     },
     onError: (error) => toast.error(error.message || "Could not respond to request."),
-  });
-
-  const vendorAccessInviteMutation = useMutation({
-    mutationFn: async ({ notification, action }) => {
-      const authorizedUserId = notification.metadata?.authorized_user_id;
-      if (!authorizedUserId) return;
-      const now = new Date().toISOString();
-      if (action === "accept") {
-        await base44.entities.VendorAuthorizedUser.update(authorizedUserId, {
-          status: "accepted",
-          accepted_at: now,
-        });
-      } else {
-        await base44.entities.VendorAuthorizedUser.update(authorizedUserId, {
-          status: "denied",
-          denied_at: now,
-        });
-      }
-      await base44.entities.Notification.update(notification.id, {
-        read: true,
-        is_read: true,
-        message: action === "accept"
-          ? `You accepted access to ${notification.metadata?.business_name || "the vendor dashboard"}.`
-          : `You declined access to ${notification.metadata?.business_name || "the vendor dashboard"}.`,
-      });
-    },
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      toast.success(variables.action === "accept" ? "Access accepted! Vendor Tools is now available." : "Invite declined.");
-    },
-    onError: () => toast.error("Could not respond to invite."),
-  });
-
-  const vendorEventInviteMutation = useMutation({
-    mutationFn: async ({ notification, action }) => {
-      const inviteId = notification.metadata?.invite_id;
-      if (!inviteId) return;
-      await base44.entities.EventVendorInvite.update(inviteId, {
-        status: action === "accept" ? "pending_setup" : "declined",
-        updated_at: new Date().toISOString(),
-      });
-      await base44.entities.Notification.update(notification.id, {
-        read: true,
-        is_read: true,
-        message: action === "accept" ? "You accepted this event invitation." : "You declined this event invitation.",
-      });
-    },
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
-      toast.success(variables.action === "accept" ? "Invitation accepted" : "Invitation declined");
-    }
   });
 
   const getIcon = (type) => {
@@ -365,15 +269,11 @@ export default function NotificationList({ notifications, onMarkAllRead, onClose
                         <div className="flex gap-2 mt-2 mb-3">
                           <Button
                             size="sm"
+                            disabled={respondToRequestMutation.isPending}
                             className="h-7 text-xs bg-green-600 hover:bg-green-700"
                             onClick={(e) => {
                               e.stopPropagation();
-                              respondToRequestMutation.mutate({
-                                notificationId: notification.id,
-                                action: "accept",
-                                eventTitle: notification.metadata?.event_title || "this Neighborhood Sale",
-                                notification,
-                              });
+                              respondToRequestMutation.mutate({ notification, action: "accept" });
                             }}
                           >
                             <Check className="w-3 h-3 mr-1" /> Approve
@@ -381,16 +281,12 @@ export default function NotificationList({ notifications, onMarkAllRead, onClose
 
                           <Button
                             size="sm"
+                            disabled={respondToRequestMutation.isPending}
                             variant="outline"
                             className="h-7 text-xs text-red-600 border-red-200 hover:bg-red-50"
                             onClick={(e) => {
                               e.stopPropagation();
-                              respondToRequestMutation.mutate({
-                                notificationId: notification.id,
-                                action: "deny",
-                                eventTitle: notification.metadata?.event_title || "this Neighborhood Sale",
-                                notification,
-                              });
+                              respondToRequestMutation.mutate({ notification, action: "deny" });
                             }}
                           >
                             <X className="w-3 h-3 mr-1" /> Deny
@@ -398,38 +294,8 @@ export default function NotificationList({ notifications, onMarkAllRead, onClose
                         </div>
                       )}
 
-                      {notification.type === "vendor_access_invite" && !notification.read && !notification.is_read && (
-                        <div className="flex gap-2 mt-2 mb-3">
-                          <Button
-                            size="sm"
-                            className="h-7 text-xs bg-[#5DADA5] hover:bg-[#4A9B93]"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              vendorAccessInviteMutation.mutate({ notification, action: "accept" });
-                            }}
-                          >
-                            <Check className="w-3 h-3 mr-1" /> Accept
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs text-red-600 border-red-200 hover:bg-red-50"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              vendorAccessInviteMutation.mutate({ notification, action: "deny" });
-                            }}
-                          >
-                            <X className="w-3 h-3 mr-1" /> Deny
-                          </Button>
-                        </div>
-                      )}
-
-                      {notification.type === "vendor_event_invite" && (
-                        <div className="flex flex-wrap gap-2 mt-2 mb-3">
-                          <Button size="sm" variant="outline" className="h-7 text-xs" onClick={(e) => { e.stopPropagation(); onClose?.(); navigate(`/VendorEventDetail?id=${notification.metadata?.event_id}`); }}>View Event</Button>
-                          <Button size="sm" className="h-7 text-xs bg-green-600 hover:bg-green-700" onClick={(e) => { e.stopPropagation(); vendorEventInviteMutation.mutate({ notification, action: "accept" }); }}><Check className="w-3 h-3 mr-1" /> Accept</Button>
-                          <Button size="sm" variant="outline" className="h-7 text-xs text-red-600 border-red-200 hover:bg-red-50" onClick={(e) => { e.stopPropagation(); vendorEventInviteMutation.mutate({ notification, action: "decline" }); }}><X className="w-3 h-3 mr-1" /> Decline</Button>
-                        </div>
+                      {["vendor_access_invite","vendor_event_invite"].includes(notification.type) && (
+                        <VendorInviteActions notification={notification} onClose={onClose} />
                       )}
 
                       {notification.type === "event_collaboration_invite" && (

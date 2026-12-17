@@ -1,3 +1,4 @@
+import { queueNeighborhoodAlert } from '../../shared/neighborhoodAlerts.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
 import Stripe from 'npm:stripe@18.5.0';
 import { NEIGHBORHOOD_FLAT_PRICE, NEIGHBORHOOD_FLAT_PRICE_CENTS } from '../../shared/neighborhoodPricing.ts';
@@ -137,7 +138,7 @@ async function chargeSavedMethod({ base44, sale, paymentRecord, amount, purpose 
 
 async function notify(base44, userId, title, message, type, relatedEntityId, metadata = {}) {
   if (!userId) return;
-  await base44.asServiceRole.entities.Notification.create({
+  await queueNeighborhoodAlert(base44, {
     userId,
     user_id: userId,
     title,
@@ -146,8 +147,8 @@ async function notify(base44, userId, title, message, type, relatedEntityId, met
     related_entity_type: 'listing',
     related_entity_id: relatedEntityId,
     metadata,
-    delivery_methods: metadata.delivery_methods,
-    deep_link: metadata.deep_link,
+    delivery_methods: type === 'neighborhood_sale_payment_succeeded' ? ['bell'] : ['push', 'bell'],
+    deep_link: metadata.deep_link || getListingDeepLink(relatedEntityId),
     dedupe_key: metadata.dedupe_key,
     read: false,
     is_read: false,
@@ -159,7 +160,7 @@ function getListingDeepLink(listingId) {
 }
 
 function getApprovedParticipantRequests(requests = []) {
-  return (requests || []).filter((request) => request?.removed_by_eo !== true && normalizeNeighborhoodJoinStatus(request.status) === 'approved' && request.requesterUserId);
+  return (requests || []).filter((request) => request?.removed_by_eo !== true && request.removed_by_listing_owner !== true && normalizeNeighborhoodJoinStatus(request.status) === 'approved' && request.requesterUserId);
 }
 
 async function notifySaleActiveAudience(base44, sale, requests, approvedHomes) {
@@ -178,8 +179,8 @@ async function notifySaleActiveAudience(base44, sale, requests, approvedHomes) {
     await notify(
       base44,
       recipient.userId,
-      'Your Neighborhood Sale is active!',
-      'The sale reached the required number of homes and is now live.',
+      'Your Neighborhood Sale is confirmed!',
+      'The sale reached the required number of homes. Tap to check its scheduled hours.',
       'neighborhood_sale_active',
       sale.id,
       {
@@ -513,8 +514,8 @@ Deno.serve(async (req) => {
             });
           }
 
-          for (const request of requests) {
-            if (request.removed_by_eo === true || normalizeNeighborhoodJoinStatus(request.status) !== 'approved' || request.warning_48h_sent_at || !request.requesterUserId) continue;
+          for (const request of getApprovedParticipantRequests(requests)) {
+            if (request.warning_48h_sent_at || request.requesterUserId === sale.ownerUserId) continue;
             await notify(
               base44,
               request.requesterUserId,

@@ -1,10 +1,10 @@
+import {notifyVendorInvitation} from "@/lib/vendorInvitationAlerts";
 import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { getVendorUsageLimitStatus } from "@/lib/vendorUsage";
 import { getVendorAccountCapabilities } from "@/lib/getVendorAccountCapabilities";
 
 import TransferOwnershipCard from "./TransferOwnershipCard";
@@ -34,26 +34,9 @@ export default function VendorUsersTab({ account, users, user, pins = [], isOwne
       added_by_owner_user_id: user?.id,
       invited_at: now,
     });
-    // Send invite notification to the invited user
-    const notif = await base44.entities.Notification.create({
-      user_email: form.authorized_email.trim().toLowerCase(),
-      title: "Vendor Dashboard Invitation",
-      message: `You've been invited to access ${account.business_name} on Yardit.`,
-      type: "vendor_access_invite",
-      related_entity_type: "VendorAuthorizedUser",
-      related_entity_id: authUser.id,
-      read: false,
-      is_read: false,
-      metadata: {
-        authorized_user_id: authUser.id,
-        vendor_account_id: account.id,
-        business_name: account.business_name,
-      },
-    });
-    // Store notification ID on the record for reference
-    await base44.entities.VendorAuthorizedUser.update(authUser.id, { invite_notification_id: notif.id });
+    const queued = await notifyVendorInvitation("access", authUser.id);
     setForm({ authorized_email: "", first_name: "", last_name: "", phone: "" });
-    toast.success("Invite sent — user must accept before gaining access.");
+    if (queued) toast.success("Invite sent. The user must accept before gaining access.");
     onRefresh();
   };
 

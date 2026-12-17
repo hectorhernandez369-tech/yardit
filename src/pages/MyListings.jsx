@@ -25,7 +25,6 @@ import ListingDraftCard from "@/components/listing/ListingDraftCard";
 import ResidentialBillingList from "@/components/billing/ResidentialBillingList";
 import { getTransactionListingId, isResidentialTransaction } from "@/components/billing/residentialBillingUtils";
 import { getDefaultEventIconForCategory } from "@/lib/eventListingConfig";
-import { getUserDisplayName } from "@/lib/userIdentity";
 import { getStateAbbreviation } from "@/lib/listingLocation";
 import YardSaleGuideModal from "@/components/guide/YardSaleGuideModal";
 import PullToRefresh from "@/components/mobile/PullToRefresh";
@@ -96,7 +95,6 @@ export default function MyListingsPage() {
       }
     };
     fetchUser();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -144,7 +142,7 @@ export default function MyListingsPage() {
         const listing = matches?.[0];
         return listing ? { ...listing, _residential_access_role: "household_cohost", _residential_access_request_id: request.id } : null;
       }))).filter(Boolean);
-      const merged = [...owned, ...halloweenListings, ...coHosted.filter((listing) => listing.co_host_status === "accepted"), ...householdListings];
+      const merged = [...owned, ...halloweenListings, ...coHosted.filter((listing) => ["accepted", "active"].includes(listing.co_host_status)), ...householdListings];
       const seen = new Set();
       return merged.filter((listing) => {
         if (seen.has(listing.id)) return false;
@@ -425,7 +423,7 @@ export default function MyListingsPage() {
             message: `Your listing "${l.title}" has expired.`, related_entity_type: "listing", related_entity_id: l.id, is_read: false, read: false,
           });
           console.log("Created Notification:", { user_id: notif.user_id || notif.userId, type: notif.type, title: notif.title });
-        } catch (e) {}
+        } catch { /* Continue expiring the other listings. */ }
       }
       if (toUpdate.length > 0) {
         queryClient.invalidateQueries({ queryKey: ["myListings", user?.id] });
@@ -596,36 +594,10 @@ export default function MyListingsPage() {
       const duplicateLiveCoHost = editingListing.co_host_user_id === selectedUser.id && ["active","suspended"].includes(editingListing.co_host_status);
       if (duplicateInvite || duplicateLiveCoHost) { toast.error("That co-host already has an active or pending relationship on this listing"); return; }
 
-      const reusableInvite = listingCoHostInvites.find((i) => i.host_user_id === selectedUser.id && ["declined","removed"].includes(i.status));
-      let inviteRecord = reusableInvite;
-      if (reusableInvite) {
-        inviteRecord = await base44.entities.NeighborhoodCoHostInvite.update(reusableInvite.id, {
-          host_user_id: selectedUser.id, host_email: selectedUser.email, host_name: getUserDisplayName(selectedUser),
-          status: "pending", related_listing_id: editingListing.id, event_title: editingListing.title,
-        });
-      } else {
-        inviteRecord = await base44.entities.NeighborhoodCoHostInvite.create({
-          organizer_user_id: user?.id, organizer_email: user?.email, organizer_name: getUserDisplayName(user) || user?.email || "",
-          event_title: editingListing.title, address_key: `listing|${editingListing.id}|${selectedUser.id}`,
-          street_address: editingListing.display_address || editingListing.addressText || editingListing.host_addressText || "Unknown",
-          city: editingListing.city || editingListing.host_city || "Unknown",
-          state: getStateAbbreviation(editingListing.state || editingListing.host_state || "XX"),
-          zip_code: editingListing.zip || editingListing.host_zip || "00000",
-          host_user_id: selectedUser.id, host_email: selectedUser.email, host_name: getUserDisplayName(selectedUser),
-          status: "pending", related_listing_id: editingListing.id,
-        });
-      }
-
-      await base44.entities.Notification.create({
-        userId: selectedUser.id, user_id: selectedUser.id, user_email: selectedUser.email,
-        title: "Neighborhood Sale Co-Host Invite",
-        message: `${getUserDisplayName(user) || "A Yardit user"} invited you to co-host \"${editingListing.title}\".`,
-        type: "co_host_invite", related_entity_type: "NeighborhoodCoHostInvite", related_entity_id: inviteRecord.id,
-        read: false, is_read: false,
-        metadata: { invite_id: inviteRecord.id, sale_listing_id: editingListing.id, event_title: editingListing.title,
-          inviter_user_id: user?.id, inviter_name: getUserDisplayName(user) || user?.email || "",
-          invite_type: "co_host", invited_user_id: selectedUser.id },
+      const result = await base44.functions.invoke("finalizeNeighborhoodCoHostInvite", {
+        action: "send", saleListingId: editingListing.id, hostUserId: selectedUser.id,
       });
+      if (!result.data?.success) throw new Error("Co-host invitation unavailable.");
       toast.success("Co-host invite sent");
       await queryClient.invalidateQueries({ queryKey: ["myListings", user?.id] });
       await queryClient.invalidateQueries({ queryKey: ["halloweenLocations"] });
@@ -665,16 +637,10 @@ export default function MyListingsPage() {
   const handleResendInvite = async (row) => {
     setIsUpdatingCoHost(true);
     try {
-      await base44.entities.Notification.create({
-        userId: row.userId, user_id: row.userId, user_email: row.email,
-        title: "Neighborhood Sale Co-Host Invite",
-        message: `${getUserDisplayName(user) || "A Yardit user"} invited you to co-host "${editingListing?.title}".`,
-        type: "co_host_invite", related_entity_type: "NeighborhoodCoHostInvite", related_entity_id: row.inviteId,
-        read: false, is_read: false,
-        metadata: { invite_id: row.inviteId, sale_listing_id: editingListing?.id, event_title: editingListing?.title,
-          inviter_user_id: user?.id, inviter_name: getUserDisplayName(user) || user?.email || "",
-          invite_type: "co_host", invited_user_id: row.userId },
+      const result = await base44.functions.invoke("finalizeNeighborhoodCoHostInvite", {
+        action: "resend", saleListingId: editingListing?.id, hostUserId: row.userId, inviteId: row.inviteId,
       });
+      if (!result.data?.success) throw new Error("Co-host invitation unavailable.");
       toast.success("Co-host invite resent");
     } catch (e) {
       toast.error("Could not resend invite");
@@ -796,7 +762,7 @@ export default function MyListingsPage() {
       };
     }
 
-    try { localStorage.setItem(RELIST_STORAGE_KEY, JSON.stringify(basePayload)); } catch (e) {}
+    try { localStorage.setItem(RELIST_STORAGE_KEY, JSON.stringify(basePayload)); } catch { /* Keep navigation available if local storage is blocked. */ }
 
     if (isEvent) {
       navigate(createPageUrl("CreateListing") + "?relist=1&eventRelist=1");
@@ -813,7 +779,7 @@ export default function MyListingsPage() {
         if (parentSale && ["activated_locked","coming_soon","active"].includes(parentSale.event_state)) {
           toast.error("You cannot cancel your listing because the Neighborhood Sale is locked. Contact support if there is an emergency."); return;
         }
-      } catch (e) {}
+      } catch { /* The server still enforces cancellation rules. */ }
     }
 
     const isActive = listing.status === "active" || listing.status === "activated_locked";
@@ -865,7 +831,8 @@ export default function MyListingsPage() {
         const requesterReqs = await base44.entities.JoinRequest.filter({ listingId: listing.id });
         for (const req of requesterReqs) await base44.entities.JoinRequest.update(req.id, { removed_by_listing_owner: true, removed_at: new Date().toISOString(), removal_reason: "listing_deleted", status: "canceled" });
         if (listing.listingType === "neighborhood_sale") await base44.functions.invoke("cancelNeighborhoodSale", { saleListingId: listing.id, reason: "event_deleted", finalState: "canceled", deleteSale: true });
-        const allNotifs = await base44.entities.Notification.filter({});
+        // Keep the cancellation notices just queued for other participants.
+        const allNotifs = await base44.entities.Notification.filter({ user_id: user.id });
         const toDelete = allNotifs.filter(n => n.metadata?.requester_listing_id === listing.id || n.metadata?.sale_listing_id === listing.id);
         for (const n of toDelete) await base44.entities.Notification.delete(n.id);
       } catch (err) { console.error("Cleanup error", err); }

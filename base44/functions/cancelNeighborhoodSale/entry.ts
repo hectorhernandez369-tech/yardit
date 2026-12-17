@@ -1,3 +1,4 @@
+import { queueNeighborhoodAlert } from '../../shared/neighborhoodAlerts.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
 import Stripe from 'npm:stripe@18.5.0';
 import { NEIGHBORHOOD_FLAT_PRICE, NEIGHBORHOOD_FLAT_PRICE_CENTS } from '../../shared/neighborhoodPricing.ts';
@@ -301,6 +302,9 @@ Deno.serve(async (req) => {
       const participantListing = participantListings[0] || null;
       const participantOrigin = request.participant_origin_snapshot || participantListing?.participant_origin || 'standalone';
       const requesterUserId = request.requesterUserId || participantListing?.ownerUserId || null;
+      const eligible = !request.removed_by_eo && !request.removed_by_listing_owner &&
+        ['pending', 'approved'].includes(normalizedStatus) &&
+        (!participantListing || participantListing.ownerUserId === requesterUserId);
       let cancellationSentAt = request.cancellation_24h_sent_at || null;
 
       if (preserveApprovedParticipants) {
@@ -309,12 +313,12 @@ Deno.serve(async (req) => {
           typeBDetached += 1;
         }
 
-        if (!cancellationSentAt && requesterUserId) {
-          await base44.asServiceRole.entities.Notification.create({
+        if (eligible && !cancellationSentAt && requesterUserId) {
+          await queueNeighborhoodAlert(base44, {
             userId: requesterUserId,
             user_id: requesterUserId,
             title: 'Neighborhood Sale canceled',
-            message: 'The sale did not reach the required number of homes. Your yard sale is no longer included with the Neighborhood Sale and will use its standalone visibility.',
+            message: 'Your yard sale is no longer grouped with the Neighborhood Sale and will appear on its own.',
             type: 'neighborhood_sale_participant_standalone',
             related_entity_type: 'listing',
             related_entity_id: participantListing?.id || request.listingId || saleListingId,
@@ -346,7 +350,7 @@ Deno.serve(async (req) => {
         continue;
       }
 
-      if (!cancellationSentAt && requesterUserId) {
+      if (eligible && !cancellationSentAt && requesterUserId) {
         if (participantOrigin === 'neighborhood_invite' && participantListing?.addressText && participantListing?.city && participantListing?.state && participantListing?.zip && typeof participantListing?.lat === 'number' && typeof participantListing?.lng === 'number') {
           const rescueToken = createToken();
           const rescuePayload = getFallbackRescuePayload(sale, participantListing);
@@ -371,12 +375,14 @@ Deno.serve(async (req) => {
             expires_at: rescueExpiry,
           });
 
-          await base44.asServiceRole.entities.Notification.create({
+          await queueNeighborhoodAlert(base44, {
             userId: requesterUserId,
             user_id: requesterUserId,
             title: 'Neighborhood Sale canceled',
-            message: `${sale.title || 'Neighborhood Sale'} did not reach the ${NEIGHBORHOOD_MIN_HOMES}-home minimum. Pick a tier to finish your own Yard Sale.`,
+            message: `${sale.title || 'Neighborhood Sale'} was canceled. Choose a tier to finish your own Yard Sale.`,
             type: 'neighborhood_rescue_ready',
+            // Keep the private rescue token in the inbox item only.
+            deep_link: null,
             related_entity_type: 'listing',
             related_entity_id: saleListingId,
             metadata: {
@@ -393,12 +399,13 @@ Deno.serve(async (req) => {
 
           rescueCount += 1;
         } else {
-          await base44.asServiceRole.entities.Notification.create({
+          await queueNeighborhoodAlert(base44, {
             userId: requesterUserId,
             user_id: requesterUserId,
             title: 'Neighborhood Sale canceled',
             message: `${sale.title || 'Neighborhood Sale'} was canceled. Your listing is no longer grouped with this event.`,
             type: 'neighborhood_sale_canceled',
+            deep_link: '/MyListings',
             related_entity_type: 'listing',
             related_entity_id: saleListingId,
             metadata: {
@@ -439,18 +446,28 @@ Deno.serve(async (req) => {
     }
 
     if (!deleteSale && sale.ownerUserId && !sale.host_cancellation_24h_sent_at) {
-      await base44.asServiceRole.entities.Notification.create({
-        userId: sale.ownerUserId,
+      const premiumApplied = trigger === 'premium_fallback_applied';
+      const paymentFailed = trigger === 'payment_retry_failed' || trigger === 'premium_fallback_charge_failed' ||
+        String(reason).startsWith('payment_retry_failed');
+      const saleName = sale.title || 'Your Neighborhood Sale';
+      const type = premiumApplied ? 'neighborhood_sale_fallback_applied'
+        : paymentFailed ? 'neighborhood_sale_payment_failed_cancelled'
+        : trigger === 'manual' ? 'neighborhood_sale_canceled' : 'neighborhood_sale_fallback_cancelled';
+      const message = premiumApplied
+        ? `${saleName} was canceled. Your connected Yard Sale was upgraded to Premium for $7.99.`
+        : paymentFailed
+          ? `${saleName} was canceled because payment could not be completed. Check your billing details.`
+          : trigger === 'manual' ? `${saleName} was canceled.`
+          : `${saleName} did not reach the required number of homes and was canceled.`;
+      await queueNeighborhoodAlert(base44, {
         user_id: sale.ownerUserId,
-        title: trigger === 'premium_fallback_applied' ? 'Premium Yard Sale fallback applied' : 'Neighborhood Sale canceled',
-        message: trigger === 'premium_fallback_applied'
-          ? `${sale.title || 'Neighborhood Sale'} did not reach the ${NEIGHBORHOOD_MIN_HOMES}-home minimum. Your connected host Yard Sale was upgraded to Premium for $7.99.`
-          : `${sale.title || 'Neighborhood Sale'} did not reach the ${NEIGHBORHOOD_MIN_HOMES}-home minimum and was canceled with no charge.`,
-        type: trigger === 'premium_fallback_applied' ? 'neighborhood_sale_fallback_applied' : 'neighborhood_sale_fallback_cancelled',
+        title: premiumApplied ? 'Premium Yard Sale fallback applied' : 'Neighborhood Sale canceled',
+        message,
+        type,
         related_entity_type: 'listing',
         related_entity_id: trigger === 'premium_fallback_applied' && preserveFallbackListingId ? preserveFallbackListingId : saleListingId,
         delivery_methods: ['push', 'bell'],
-        deep_link: getListingDeepLink(trigger === 'premium_fallback_applied' && preserveFallbackListingId ? preserveFallbackListingId : saleListingId),
+        deep_link: premiumApplied && preserveFallbackListingId ? getListingDeepLink(preserveFallbackListingId) : '/MyListings',
         dedupe_key: `neighborhood_sale_failed_organizer_${saleListingId}_${sale.ownerUserId}_${trigger}`,
         metadata: {
           sale_listing_id: saleListingId,

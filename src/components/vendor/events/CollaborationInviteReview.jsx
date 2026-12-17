@@ -1,3 +1,4 @@
+import {notifyVendorInvitation} from "@/lib/vendorInvitationAlerts";
 import { useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -20,19 +21,7 @@ export default function CollaborationInviteReview({ invite, event, receivingOrga
       : { status, declined_at: now, responded_at: now };
 
     await base44.entities.EventCollaborator.update(invite.id, updateData);
-    await base44.entities.Notification.create({
-      userId: event.organizer_user_id,
-      user_id: event.organizer_user_id,
-      user_email: invitingOrganization?.owner_email || invitingOrganization?.email,
-      title: status === "accepted" ? "Collaboration Invite Accepted" : "Collaboration Invite Declined",
-      message: `${receivingOrganization?.business_name || invite.organization_name || "An organization"} ${status === "accepted" ? "accepted" : "declined"} the collaboration invite for ${event.title}.`,
-      type: status === "accepted" ? "event_collaboration_accepted" : "event_collaboration_declined",
-      related_entity_type: "VendorEvent",
-      related_entity_id: event.id,
-      metadata: { event_id: event.id, collaborator_id: invite.id, organization_id: invite.organization_id },
-      read: false,
-      is_read: false,
-    });
+    await notifyVendorInvitation("collaborator", invite.id);
     toast.success(status === "accepted" ? "Collaboration invite accepted" : "Collaboration invite declined");
     setSaving(false);
     onRespond?.();

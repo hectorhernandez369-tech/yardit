@@ -140,9 +140,9 @@ export default function ListingManagement({ mode, adminUser }) {
       let message = `Your listing "${title}" status changed to ${status}.`;
 
       if (status === "suspended" || status === "hidden") {
-        notifType = "listing_removed";
-        notifTitle = "Listing Removed";
-        message = `Your listing "${title}" has been removed/suspended. Reason: ${reason}`;
+        const { data } = await base44.functions.invoke("notifyListingModeration", { id, source: sourceEntity });
+        if (data?.error) throw new Error(data.error);
+        return;
       } else if (status === "under_review") {
         notifType = "listing_flagged";
         notifTitle = "Listing Flagged";

@@ -121,6 +121,10 @@ export default function SupportTicketQueue({ user, mode, externalQueueFilter }) 
       if (selectedTicket && selectedTicket.id === ticketId) {
         setTicketActions(prev => [...prev, action]);
       }
+      if (actionStr === "Status changed" || actionStr === "Master approved") {
+        await base44.functions.invoke("notifyAccountActivity", { kind: "support", action_id: action.id })
+          .catch(() => toast.warning("Status saved. The Yardit notice could not be queued."));
+      }
     } catch (e) {
       console.error(e);
     }
@@ -181,7 +185,9 @@ export default function SupportTicketQueue({ user, mode, externalQueueFilter }) 
         setSelectedTicket({ ...selectedTicket, ...updates });
       }
       toast.success("Status updated");
-      logAction(ticketId, "Status changed", `Status changed to ${formatStatus(newStatus)}`);
+      if (newStatus !== selectedTicket?.status) {
+        await logAction(ticketId, "Status changed", `Status changed to ${formatStatus(newStatus)}`);
+      }
     } catch (err) {
       console.error(err);
       toast.error("Failed to update status");

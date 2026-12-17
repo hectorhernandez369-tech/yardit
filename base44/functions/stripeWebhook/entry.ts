@@ -1,3 +1,4 @@
+import { queuePaymentIncident } from '../../shared/paymentAlert.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
 import Stripe from 'npm:stripe@18.5.0';
 
@@ -356,13 +357,22 @@ Deno.serve(async (req) => {
     const event = await stripe.webhooks.constructEventAsync(rawBody, signature, webhookSecret);
     const base44 = createClientFromRequest(req);
 
-    const existing = await getExistingTransaction(base44, event.id);
-    if (existing?.status && existing.status !== 'error') {
-      return Response.json({ received: true, duplicate: true });
-    }
+    try {
+      const existing = await getExistingTransaction(base44, event.id);
+      if (existing?.status && existing.status !== 'error') {
+        return Response.json({ received: true, duplicate: true });
+      }
 
-    const result = await processVerifiedEvent(base44, event);
-    return Response.json({ received: true, ...result });
+      const result = await processVerifiedEvent(base44, event);
+      return Response.json({ received: true, ...result });
+    } catch (processingError) {
+      if (SUPPORTED_EVENTS.has(event.type)) {
+        await queuePaymentIncident(base44.asServiceRole.entities, event).catch(() => {
+          console.error('Could not queue all payment processing alerts.');
+        });
+      }
+      throw processingError;
+    }
   } catch (error) {
     console.error('Stripe webhook processing failed:', error?.message || error);
     return Response.json({ error: 'Webhook processing failed' }, { status: 400 });

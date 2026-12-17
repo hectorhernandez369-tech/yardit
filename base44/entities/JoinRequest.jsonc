@@ -23,9 +23,14 @@
       "enum": [
         "pending",
         "approved",
-        "denied"
+        "denied",
+        "canceled"
       ],
       "default": "pending"
+    },
+    "removed_by_listing_owner": {
+      "type": "boolean",
+      "default": false
     },
     "removed_by_eo": {
       "type": "boolean",
@@ -45,6 +50,8 @@
       "type": "string",
       "enum": [
         "neighborhood_invite",
+        "neighborhood_join",
+        "existing_listing",
         "standalone"
       ],
       "description": "Origin snapshot captured when the join request was created"

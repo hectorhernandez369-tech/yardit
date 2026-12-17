@@ -1,4 +1,6 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
+import { canRunPushWorkflow } from '../../shared/phonePush.ts';
+import { isCurrentAlertAdmin } from '../../shared/alertAccess.ts';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 
 function buildAccountNumber(target) {
   if (target?.listingNumber) return target.listingNumber;
@@ -67,9 +69,34 @@ async function ensureCaseForReport(base44, rawReport) {
   return { created: true, caseId: createdCase.id, targetId, targetType };
 }
 
+async function queueSafetyAlerts(e, report) {
+  if (report.resolved || !report.id || !report.reason_code?.startsWith('SAFETY_')) return;
+  const critical = ['SAFETY_THREAT','SAFETY_WEAPONS'].includes(report.reason_code);
+  const profiles = await e.AdminProfile.filter({is_active:true},'-created_date',500);
+  for (const userId of new Set(profiles.map(p=>p.user_id))) {
+    if (!await isCurrentAlertAdmin(e,userId)) continue;
+    const notice = {
+      type:'admin_safety_priority', title:critical ? 'Critical Yardit safety report' : 'High-priority Yardit safety report',
+      message:'A new report needs review in the admin inbox.',
+      related_entity_type:'report',related_entity_id:report.id,deep_link:'/AdminLite?section=astra',
+    };
+    const key = 'admin_safety_priority:' + report.id + ':' + userId;
+    const [inbox] = await e.AdminInboxItem.filter({type:notice.type,related_entity_id:report.id,recipient_admin_id:userId},'-created_date',1);
+    if (!inbox) await e.AdminInboxItem.create({
+      ...notice, recipient_admin_id:userId,category:'reports',priority:critical ? 'critical':'high',status:'unread',
+    });
+    const [prior] = await e.Notification.filter({user_id:userId,dedupe_key:key},'-created_date',1);
+    if (!prior) await e.Notification.create({
+      ...notice, user_id:userId,userId,delivery_methods:['push','admin_inbox'],dedupe_key:key,read:false,is_read:false,
+    });
+  }
+}
+
 Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
+    const actor = await base44.auth.me().catch(() => null);
+    if (!await canRunPushWorkflow(base44,actor)) return Response.json({error:'Workflow access required'}, {status:actor ? 403 : 401});
 
     let payload = {};
     try {
@@ -80,17 +107,11 @@ Deno.serve(async (req) => {
 
     let reportsToProcess = [];
 
-    if (payload?.event?.entity_name === 'Report' && payload?.event?.type === 'create') {
-      let report = payload?.data;
-
-      if ((!report || payload?.payload_too_large) && payload?.event?.entity_id) {
-        const reports = await base44.asServiceRole.entities.Report.filter({ id: payload.event.entity_id });
-        report = reports[0];
-      }
-
-      if (report) {
-        reportsToProcess = [report];
-      }
+    const reportId = payload?.event?.entity_id || payload?.entity_id || payload?.data?.id;
+    const newReport = (payload?.event?.type || payload?.event_type || 'create') === 'create' && typeof reportId === 'string';
+    if (newReport) {
+      const [report] = await base44.asServiceRole.entities.Report.filter({id:reportId},'-created_date',1);
+      if (report) reportsToProcess = [report];
     } else {
       const reports = await base44.asServiceRole.entities.Report.list('-created_date', 100);
       const unresolvedReports = reports
@@ -112,7 +133,10 @@ Deno.serve(async (req) => {
 
     const results = [];
     for (const report of reportsToProcess) {
-      results.push(await ensureCaseForReport(base44, report));
+      const result = await ensureCaseForReport(base44, report);
+      results.push(result);
+      // The administrative backlog scan never replays historical phone alerts.
+      if (newReport && result.caseId) await queueSafetyAlerts(base44.asServiceRole.entities,report);
     }
 
     return Response.json({ success: true, processed: reportsToProcess.length, results });

@@ -1,4 +1,6 @@
-import { createClientFromRequest } from 'npm:@base44/sdk@0.8.31';
+import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
+import { canRunPushWorkflow } from '../../shared/phonePush.ts';
+import { queueNeighborhoodAlert } from '../../shared/neighborhoodAlerts.ts';
 
 function clean(value) {
   return String(value || '').trim();
@@ -12,29 +14,39 @@ Deno.serve(async (req) => {
   try {
     const base44 = createClientFromRequest(req);
     const payload = await req.json().catch(() => ({}));
-    const listing = payload.data || {};
-
-    if (payload.event?.type !== 'create' || listing.status === 'draft' || listing.listingType !== 'neighborhood_sale' || !listing.co_host_user_id || listing.co_host_status !== 'pending') {
-      return Response.json({ success: true, skipped: true });
+    const user = await base44.auth.me().catch(() => null);
+    if (!user?.id) return Response.json({ error: 'Sign in required.' }, { status: 401 });
+    const manual = ['send', 'resend'].includes(payload.action);
+    if (!manual && !await canRunPushWorkflow(base44, user)) {
+      return Response.json({ error: 'Workflow access required' }, { status: 403 });
     }
-
-    if (listing.co_host_user_id === listing.ownerUserId) {
-      return Response.json({ success: true, skipped: true, reason: 'owner_cannot_be_cohost' });
+    const id = manual ? payload.saleListingId : payload.entity_id || payload.event?.entity_id || payload.data?.id || payload.id;
+    if (!id || typeof id !== 'string') return Response.json({ skipped: true });
+    const entities = base44.asServiceRole.entities;
+    const [listing] = await entities.Listing.filter({ id }, '-created_date', 1);
+    if (listing?.listingType !== 'neighborhood_sale' || !listing.ownerUserId ||
+        ['draft', 'closed', 'cancelled', 'canceled', 'expired'].includes(listing.status)) {
+      return Response.json({ skipped: true });
     }
+    if (manual && user.id !== listing.ownerUserId) return Response.json({ error: 'Owner required.' }, { status: 403 });
+    if (!manual && listing.co_host_status !== 'pending') return Response.json({ skipped: true });
+    const hostId = manual ? payload.hostUserId : listing.co_host_user_id;
+    if (typeof hostId !== 'string' || !hostId || hostId === listing.ownerUserId) return Response.json({ skipped: true });
 
-    const users = await base44.asServiceRole.entities.User.filter({ id: listing.co_host_user_id });
-    const coHost = users?.[0];
-
-    if (!coHost) {
-      return Response.json({ success: false, error: 'Selected co-host user not found.' }, { status: 404 });
+    const [coHost] = await entities.User.filter({ id: hostId }, '-created_date', 1);
+    if (!coHost) return Response.json({ error: 'Selected co-host user not found.' }, { status: 404 });
+    const existing = await entities.NeighborhoodCoHostInvite.filter({
+      related_listing_id: listing.id, host_user_id: coHost.id, organizer_user_id: listing.ownerUserId,
+    }, '-created_date', 20);
+    const pending = existing.find(row => row.status === 'pending');
+    const resend = payload.action === 'resend';
+    if (existing.some(row => ['accepted', 'active', 'suspended'].includes(row.status)) ||
+        (resend && (!pending || pending.id !== payload.inviteId)) ||
+        (!manual && existing.length && !pending)) {
+      return Response.json({ skipped: true, error: 'The co-host invitation is no longer available.' });
     }
-
-    const existingInvites = await base44.asServiceRole.entities.NeighborhoodCoHostInvite.filter({
-      related_listing_id: listing.id,
-      host_user_id: coHost.id,
-    });
-
-    const inviteRecord = existingInvites?.[0] || await base44.asServiceRole.entities.NeighborhoodCoHostInvite.create({
+    // A declined or revoked invite stays closed. Old notification buttons must not reopen it.
+    const inviteRecord = pending || await entities.NeighborhoodCoHostInvite.create({
       organizer_user_id: listing.ownerUserId,
       organizer_email: listing.created_by || '',
       organizer_name: listing.organizer_name || 'Neighborhood Sale organizer',
@@ -51,13 +63,15 @@ Deno.serve(async (req) => {
       status: 'pending',
     });
 
-    await base44.asServiceRole.entities.Listing.update(listing.id, {
+    if (!manual && listing.cohost_invite_id !== inviteRecord.id) await entities.Listing.update(listing.id, {
       cohost_invite_id: inviteRecord.id,
       cohost_invite_status: 'pending',
       co_host_status: 'pending',
     });
 
-    await base44.asServiceRole.entities.Notification.create({
+    const resendKey = resend ? `_reminder_${Math.floor(Date.now() / 300000)}` : '';
+    await queueNeighborhoodAlert(base44, {
+      dedupe_key: `co_host_invite_${inviteRecord.id}_${coHost.id}${resendKey}`,
       userId: coHost.id,
       user_id: coHost.id,
       user_email: coHost.email || '',
@@ -78,7 +92,7 @@ Deno.serve(async (req) => {
       },
     });
 
-    return Response.json({ success: true, invite: inviteRecord });
+    return Response.json({ success: true, inviteId: inviteRecord.id });
   } catch (error) {
     console.error('finalizeNeighborhoodCoHostInvite error', error);
     return Response.json({ error: error.message }, { status: 500 });

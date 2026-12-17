@@ -69,6 +69,17 @@
     "invite_notification_id": {
       "type": "string",
       "description": "Notification ID sent to the invited user"
+    },
+    "invitation_alert_at": {
+      "type": "string",
+      "format": "date-time",
+      "rls": {
+        "update": {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      }
     }
   },
   "required": [

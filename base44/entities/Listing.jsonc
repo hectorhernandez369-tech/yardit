@@ -499,6 +499,8 @@
       "enum": [
         "pending",
         "accepted",
+        "active",
+        "suspended",
         "declined"
       ],
       "description": "Current co-host invite status"

@@ -1,19 +1,3 @@
-const DEFAULT_PREFS = {
-  push_enabled: true,
-  alerts_push_enabled: true,
-  account_alerts_push_enabled: true,
-  billing_alerts_push_enabled: true,
-  approval_alerts_push_enabled: true,
-  safety_alerts_push_enabled: true,
-  support_alerts_push_enabled: true,
-  policy_alerts_push_enabled: true,
-  listings_near_me_push_enabled: false,
-  listings_near_me_radius_miles: 2,
-  vendor_near_me_push_enabled: false,
-  vendor_near_me_radius_miles: 2,
-  marketing_push_enabled: false,
-};
-
 export function createPushSetupToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -72,14 +56,12 @@ export async function savePushSubscriptionForUser(base44, userId, subscriptionId
   );
   await Promise.all(duplicates.map((item) => base44.asServiceRole.entities.PushSubscription.update(item.id, { is_active: false, updated_at: now })));
 
-  const preferences = await base44.asServiceRole.entities.NotificationPreference.filter({ user_id: userId });
-  const stored = preferences[0] || {};
-  const preferenceData = Object.fromEntries(Object.keys(DEFAULT_PREFS).map((key) => [key, stored[key] ?? DEFAULT_PREFS[key]]));
-  preferenceData.user_id = userId;
-  preferenceData.push_enabled = true;
-  preferenceData.last_updated_at = now;
-  if (preferences[0]) await base44.asServiceRole.entities.NotificationPreference.update(preferences[0].id, preferenceData);
-  else await base44.asServiceRole.entities.NotificationPreference.create(preferenceData);
+  // A browser registration must keep the account's chosen alert categories and native route.
+  const preferences = base44.asServiceRole.entities.NotificationPreference;
+  const [row] = await preferences.filter({ user_id: userId }, '-created_date', 1);
+  const patch = { push_enabled: true, last_updated_at: now };
+  if (row) await preferences.update(row.id, patch);
+  else await preferences.create({ ...patch, user_id: userId });
 
   return { subscriptionId: targetId };
 }

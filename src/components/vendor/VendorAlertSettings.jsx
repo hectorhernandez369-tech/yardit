@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { enableOneSignalPush, PUSH_RADIUS_OPTIONS } from "@/lib/pushNotifications";
 import { savePushSubscription } from "@/lib/savePushSubscription";
 import { hasVerifiedPrimaryAddress } from "@/lib/trustActions";
-import { enablePhoneAlerts, isYarditMobileApp } from "@/lib/phoneAlerts";
+import { enablePhoneAlerts, getAlertPreferences, isYarditMobileApp } from "@/lib/phoneAlerts";
 
 const pushErrors = {
   blocked: "Allow notifications for Yardit in your browser or device settings, then try again.",
@@ -37,7 +37,7 @@ export default function VendorAlertSettings({ user, subscription, businessName, 
   const delivery = useQuery({
     queryKey: ["vendorAlertDeviceReady", user.id, mobile],
     queryFn: async () => {
-      const [pref] = await base44.entities.NotificationPreference.filter({ user_id: user.id }, "-created_date", 1);
+      const pref = await getAlertPreferences(user);
       if (!pref?.push_enabled) return false;
       if (mobile || pref.native_push_enabled) return pref.native_push_enabled === true;
       const devices = await base44.entities.PushSubscription.filter({ user_id: user.id, is_active: true, permission_status: "enabled" });
@@ -108,7 +108,7 @@ export default function VendorAlertSettings({ user, subscription, businessName, 
           </label>
         </fieldset>
         {mobile && <p className="text-sm text-slate-600">
-          {delivery.data ? "Allow Yardit notifications in your phone settings." : "Enabling these alerts also turns on Yardit phone alerts. Allow notifications in your phone settings."}
+          {delivery.data ? "Allow Yardit notifications in your phone settings." : "Enabling these alerts switches your selected Yardit alerts to phone delivery. Allow notifications in your phone settings."}
         </p>}
         {delivery.isError && <p role="alert" className="text-sm">Couldn’t check your phone registration. <button type="button" className="underline" onClick={() => delivery.refetch()}>Try again</button></p>}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -116,7 +116,7 @@ export default function VendorAlertSettings({ user, subscription, businessName, 
           {alertsOn && <Button type="button" variant="outline" disabled={busy} onClick={() => save(false)}>Turn off alerts</Button>}
           <Button type="button" disabled={!area || busy || delivery.isLoading || delivery.isError} onClick={() => save(true)}>
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-            {alertsOn ? "Save changes" : subscription?.is_following ? "Enable alerts" : "Follow & enable alerts"}
+            {mobile && !delivery.data ? "Turn on phone alerts & save" : alertsOn ? "Save changes" : subscription?.is_following ? "Enable alerts" : "Follow & enable alerts"}
           </Button>
         </div>
       </DialogContent>

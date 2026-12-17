@@ -1,3 +1,4 @@
+import {notifyVendorInvitation} from "@/lib/vendorInvitationAlerts";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { base44 } from "@/api/base44Client";
 import { Button } from "@/components/ui/button";
@@ -166,7 +167,6 @@ export default function VendorEventForm({ account, user, event = null, approvedV
       }
     }, 900);
     return () => { if (draftSaveRef.current) clearTimeout(draftSaveRef.current); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form, isEditing, account?.id, user?.id, draftEventId]);
 
   const createCollaboratorInvitations = async (savedEvent, now) => {
@@ -185,19 +185,7 @@ export default function VendorEventForm({ account, user, event = null, approvedV
         is_primary_owner: false,
       });
 
-      await base44.entities.Notification.create({
-        userId: invite.organization_owner_user_id,
-        user_id: invite.organization_owner_user_id,
-        user_email: invite.organization_email,
-        title: "Event Collaboration Invitation",
-        message: `${account.business_name || "An organizer"} invited ${invite.organization_name} to collaborate on ${savedEvent.title}.`,
-        type: "event_collaboration_invite",
-        related_entity_type: "VendorEvent",
-        related_entity_id: savedEvent.id,
-        metadata: { event_id: savedEvent.id, collaborator_id: collaborator.id, organization_id: invite.organization_id, role: invite.role },
-        read: false,
-        is_read: false,
-      });
+      await notifyVendorInvitation("collaborator", collaborator.id);
     }));
   };
 
@@ -805,18 +793,14 @@ export default function VendorEventForm({ account, user, event = null, approvedV
         onChange={async (data) => {
           setForm((prev) => ({ ...prev, event_flags: data.flags || [], highlights: data.highlights || [] }));
           const persistId = isEditing ? event?.id : draftEventId;
-          try {
-            if (persistId) {
-              await base44.entities.VendorEvent.update(persistId, {
-                highlights: data.highlights || [],
-                updated_at: new Date().toISOString(),
-              });
-            }
-            if (isEditing && ["multi_spot", "multi_location"].includes(form.event_type)) {
-              await syncFlagsToEvent(event.id, data.flags || []);
-            }
-          } catch (err) {
-            throw err;
+          if (persistId) {
+            await base44.entities.VendorEvent.update(persistId, {
+              highlights: data.highlights || [],
+              updated_at: new Date().toISOString(),
+            });
+          }
+          if (isEditing && ["multi_spot", "multi_location"].includes(form.event_type)) {
+            await syncFlagsToEvent(event.id, data.flags || []);
           }
         }}
       />

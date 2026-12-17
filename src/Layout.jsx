@@ -58,6 +58,9 @@ function LayoutContent({ children, user, setUser }) {
   const [showAddressRequiredModal, setShowAddressRequiredModal] = useState(false);
   const [startupPage, setStartupPage] = useState(() => localStorage.getItem("yardit_startup_page") === "vendor" ? "vendor" : "map");
   const { isGuest, isAuthenticated, logout, navigateToLogin } = useAuth() || {};
+  // Vendors who open directly to a selected business land on ?account=...
+  const normalStart = ["/", "/Home", "/VendorDashboard", "/LeagueTeamDashboard"].includes(location.pathname)
+    && [...new URLSearchParams(location.search).keys()].every(key => key === "account");
 
   const { guardAction, showModal, setShowModal, isGuest: guestHookIsGuest } = useGuestGuard();
 
@@ -313,8 +316,7 @@ function LayoutContent({ children, user, setUser }) {
         onLogout={handleLogout}
       />
       
-      {user?.id && isAuthenticated && !isGuest && isYarditMobileApp() &&
-        ["/", "/Home", "/VendorDashboard"].includes(location.pathname) && !location.search &&
+      {user?.id && isAuthenticated && !isGuest && normalStart && isYarditMobileApp() &&
         <PushSubscribePrompt key={user.id} user={user} />}
       <GuestAuthModal open={showModal} onClose={() => setShowModal(false)} returnTo={`${window.location.origin}${createPageUrl("CreateListing")}`} />
       <AccountSetupModal user={user} setUser={setUser} />

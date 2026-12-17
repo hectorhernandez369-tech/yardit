@@ -41,7 +41,37 @@ export async function sendPhonePush(client, userId, title, message, path) {
   const result = response?.data ?? response;
   if (result === false || result?.success === false || result?.error || result?.sent === false ||
       result?.sent === 0 || result?.recipients === 0 || result?.sent_count === 0 ||
+      result?.devices_notified === 0 || result?.notifications_sent === 0 || result?.device_count === 0 ||
       result?.errors?.length || ['failed', 'error', 'skipped'].includes(result?.status)) {
     throw new Error('Phone notification was not accepted.');
   }
+}
+
+// An earlier settings UI could create multiple preference rows. Use the newest
+// created row, including when an older row is the one matching the opt-in filter.
+export async function latestPreferences(entities, setting) {
+  const prefs = entities.NotificationPreference;
+  const ids = new Set<string>();
+  let cursor;
+  do {
+    const page = await prefs.filter({push_enabled:true, [setting]:true}, {limit:200, cursor});
+    for (const row of page.items) if (row.user_id) ids.add(row.user_id);
+    cursor = page.next_cursor;
+  } while (cursor);
+  const current = [];
+  const users = [...ids];
+  for (let offset = 0; offset < users.length; offset += 75) {
+    const batch = users.slice(offset, offset + 75);
+    const newest = new Map();
+    let next;
+    do {
+      const page = await prefs.filter({user_id:{$in:batch}}, {limit:200, cursor:next, sort:'-created_date'});
+      for (const row of page.items) {
+        if (!newest.has(row.user_id)) newest.set(row.user_id,row);
+      }
+      next = page.next_cursor;
+    } while (next && newest.size < batch.length);
+    for (const row of newest.values()) if (row.push_enabled === true && row[setting] === true) current.push(row);
+  }
+  return current;
 }

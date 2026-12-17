@@ -2,6 +2,11 @@
   "name": "TicketAction",
   "type": "object",
   "properties": {
+    "notification_claimed_at": {
+      "type": "string",
+      "format": "date-time",
+      "rls": { "update": { "user_condition": { "role": "admin" } } }
+    },
     "ticket_id": {
       "type": "string"
     },

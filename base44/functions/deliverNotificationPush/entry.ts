@@ -1,3 +1,7 @@
+import { isCurrentSavedOpening } from '../../shared/listingOpenAlerts.ts';
+import { activePaymentAdmin } from '../../shared/paymentAlert.ts';
+import { isCurrentAlertAdmin } from '../../shared/alertAccess.ts';
+import { notificationType, allowsPush, pushMethods } from '../../shared/notificationRouting.ts';
 import { canRunPushWorkflow, pushEnabledForApp, sendPhonePush, yarditLink } from '../../shared/phonePush.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 import { v5 as uuidv5 } from 'npm:uuid@13.0.2';
@@ -5,73 +9,13 @@ import { getPublicAlertStop, matchingVendorAlert, vendorAlertContent, allMatchin
 import { preferredVendorFollow } from '../../shared/vendorAlertArea.ts';
 
 const ONESIGNAL_APP_ID = "44d72407-6c94-4258-95f7-fd22c3157040";
-const PUSH_TYPES = new Set([
-  'nearby_listings_daily_digest',
-  'listing_open',
-  'saved_listing_active',
-  'listing_removed',
-  'join_request',
-  'join_request_accepted',
-  'join_request_denied',
-  'co_host_invite',
-  'halloween_assisted_approval',
-  'admin_listing_created',
-  'residential_access_request',
-  'residential_access_approved',
-  'residential_access_denied',
-  'neighborhood_sale_warning_48h',
-  'neighborhood_sale_active',
-  'neighborhood_sale_participant_standalone',
-  'neighborhood_sale_fallback_applied',
-  'neighborhood_sale_fallback_cancelled',
-  'neighborhood_sale_payment_retry_scheduled',
-  'neighborhood_sale_payment_failed_cancelled',
-  'vendor_event',
-  'vendor_event_invite',
-  'event_collaboration_invite',
-  'vendor_access_invite',
-  'vendor_checkin',
-  'vendor_subscription',
-  'reserve_deposit',
-  'payment_webhook_failure',
-]);
-const ADMIN_INBOX_TYPES = new Set(['admin', 'admin_note', 'admin_report', 'admin_case', 'admin_billing', 'admin_vendor_account_auto_created', 'billing_cycles']);
-const DEPRECATED_PUSH_TYPES = new Set(['fallback_listing', 'vendor', 'nearby_listing', 'vendor_near_me']);
-
-function deliveryMethodsFor(notification, type) {
-  if (Array.isArray(notification.delivery_methods) && notification.delivery_methods.length) return notification.delivery_methods;
-  if (ADMIN_INBOX_TYPES.has(type)) return ['admin_inbox'];
-  if (PUSH_TYPES.has(type)) return ['push', 'bell'];
-  return ['bell'];
-}
-
-function getPreferenceField(type = '') {
-  const normalized = String(type).toLowerCase();
-  if (normalized === 'nearby_listings_daily_digest') return 'listings_near_me_push_enabled';
-  if (normalized === 'vendor_checkin' || normalized === 'vendor_subscription') return 'vendor_near_me_push_enabled';
-  if (normalized.includes('billing') || normalized.includes('payment') || normalized === 'reserve_deposit') return 'billing_alerts_push_enabled';
-  if (normalized.startsWith('support_') || normalized.startsWith('case_')) return 'support_alerts_push_enabled';
-  if (normalized.startsWith('report_') || normalized.includes('safety') || normalized.includes('fraud')) return 'safety_alerts_push_enabled';
-  if (normalized.startsWith('join_') || normalized.includes('invite') || normalized.includes('approval') || normalized.startsWith('vendor_event')) return 'approval_alerts_push_enabled';
-  if (normalized.includes('policy') || normalized.includes('terms')) return 'policy_alerts_push_enabled';
-  return 'account_alerts_push_enabled';
-}
-
-function isPushAllowedByPreferences(type, pref) {
-  if (type === 'nearby_listings_daily_digest') return pref.listings_near_me_push_enabled === true;
-  if (type === 'vendor_subscription') return true;
-  if (type === 'vendor_checkin') return pref.vendor_near_me_push_enabled === true;
-  if (pref.alerts_push_enabled === false) return false;
-  return pref[getPreferenceField(type)] !== false;
-}
-
 function notificationAssetUrl(path: string) {
   const base = String(Deno.env.get('APP_BASE_URL') || 'https://yardit.app').trim().replace(/\/$/, '');
   return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
 async function currentVendorPush(entities, notification, userId, pref) {
-  const stop = await getPublicAlertStop(entities, notification.related_entity_id);
+  const stop = await getPublicAlertStop(entities, notification.related_entity_id, true);
   if (!stop || stop.vendor.id !== notification.metadata?.vendor_account_id) return null;
   const [[user], follows] = await Promise.all([
     entities.User.filter({ id: userId }, '-created_date', 1),
@@ -135,10 +79,9 @@ Deno.serve(async req => {
       return Response.json({skipped:true, reason:'In-app message only'});
     }
     const userId = notification.user_id || notification.userId;
-    const type = notification.type;
-    const methods = deliveryMethodsFor(notification, type);
-    if (!userId || !methods.includes('push') || ADMIN_INBOX_TYPES.has(type) ||
-        DEPRECATED_PUSH_TYPES.has(type) || ['deprecated','future'].includes(notification.registry_status)) {
+    const type = notificationType(notification.type);
+    const methods = pushMethods(notification, type);
+    if (!userId || !methods.includes('push') || ['deprecated','future'].includes(notification.registry_status)) {
       return Response.json({skipped:true, reason:'Not a push notification'});
     }
     if (!await pushEnabledForApp(entities)) return Response.json({skipped:true, reason:'Delivery paused'});
@@ -152,6 +95,15 @@ Deno.serve(async req => {
       user_id:userId, notification_id:id, notification_type:type,
       source_type:notification.related_entity_type, source_id:notification.related_entity_id, dedupe_key:dedupe,
     };
+    // If two producers raced, only the first server-created row can claim the send.
+    // The per-row lease below also handles concurrent retries of that same row.
+    if (notification.dedupe_key) {
+      const siblings = await entities.Notification.filter({user_id:userId, dedupe_key:notification.dedupe_key}, 'created_date', 20);
+      const first = siblings.filter(n => String(n.created_by_id || '').startsWith('service_') &&
+        notificationType(n.type) === type && pushMethods(n, type).includes('push'))
+        .sort((a,b) => String(a.created_date).localeCompare(String(b.created_date)) || a.id.localeCompare(b.id))[0];
+      if (first && first.id !== id) return Response.json({skipped:true, reason:'Duplicate event'});
+    }
     const prior = await Log.filter({dedupe_key:dedupe, user_id:userId}, '-created_date', 10);
     if (prior.some(item => item.push_sent || item.delivery_status === 'skipped' || item.error_message === 'Push disabled by preference')) {
       return Response.json({skipped:true, reason:'Already processed'});
@@ -161,7 +113,13 @@ Deno.serve(async req => {
       await Log.create({...logData, push_sent:false, delivery_status:'skipped', error_message:reason});
       return Response.json({skipped:true, reason});
     };
-    if (pref?.push_enabled !== true || !isPushAllowedByPreferences(type, pref)) return skip('Push disabled by preference');
+    if (!allowsPush(type, pref)) return skip('Push disabled by preference');
+    if (type === 'saved_listing_active' && !await isCurrentSavedOpening(entities,notification,userId)) {
+      return skip('No longer saved or open');
+    }
+    if (type === 'payment_webhook_failure' && !await activePaymentAdmin(entities,userId)) return skip('Restricted admin alert');
+    if (['admin_safety_priority','admin_listing_created','admin_test_push'].includes(type) &&
+        !await isCurrentAlertAdmin(entities,userId,type === 'admin_listing_created')) return skip('Inactive administrator');
 
     // Choose a single route. A browser registration must never block or
     // duplicate a phone alert. Only explicitly opted-in accounts use native.
@@ -192,7 +150,7 @@ Deno.serve(async req => {
       if (native) {
         await sendPhonePush(client, userId, title, message, url);
       } else {
-        await sendOneSignal(ids, title, message, url, content.idempotencyKey || uuidv5(dedupe, uuidv5.URL));
+        await sendOneSignal(ids, title, message, url, content.idempotencyKey || uuidv5(userId + '/' + dedupe, uuidv5.URL));
       }
     } catch (err) {
       const error = native ? 'Native phone request failed' : 'OneSignal request failed';

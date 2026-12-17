@@ -1,4 +1,4 @@
-import { canRunPushWorkflow } from '../../shared/phonePush.ts';
+import { canRunPushWorkflow, latestPreferences } from '../../shared/phonePush.ts';
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.67';
 import { preferredVendorFollow } from '../../shared/vendorAlertArea.ts';
 import { allMatching, getPublicAlertStop, matchingVendorAlert, vendorAlertContent } from '../../shared/vendorCheckInAlerts.ts';
@@ -9,7 +9,7 @@ async function queueVendorAlerts(entities, stop, token) {
   const { vendor, checkIn } = stop;
   const [follows, globalPrefs] = await Promise.all([
     allMatching(entities.VendorNotificationSubscription, { vendor_account_id: vendor.id }),
-    allMatching(entities.NotificationPreference, { vendor_near_me_push_enabled: true }),
+    latestPreferences(entities, 'vendor_near_me_push_enabled'),
   ]);
   const followsByUser = new Map();
   for (const follow of follows) {
@@ -35,7 +35,7 @@ async function queueVendorAlerts(entities, stop, token) {
       entities.User.filter({ id: { $in: ids } }, 'id', ids.length),
       allMatching(entities.Notification, { related_entity_type: 'vendor_checkin', related_entity_id: checkIn.id, user_id: { $in: ids } }),
     ]);
-    const queued = new Set(existing.map(n => n.user_id));
+    const queued = new Set(existing.filter(n => String(n.created_by_id || '').startsWith('service_')).map(n => n.user_id));
     for (let start = 0; start < users.length; start += 8) {
       const results = await Promise.allSettled(users.slice(start, start + 8).map(async (user) => {
         if (queued.has(user.id)) return;
@@ -68,9 +68,9 @@ Deno.serve(async (req) => {
     const actor = await base44.auth.me().catch(() => null);
     if (!await canRunPushWorkflow(base44, actor)) return Response.json({ error: 'Workflow access required' }, { status: actor ? 403 : 401 });
     const payload = await req.json();
-    const checkInId = (payload.data || payload.checkIn || payload).id || payload.entity_id || payload.event?.entity_id;
+    const checkInId = payload.entity_id || payload.event?.entity_id || payload.data?.id || payload.checkIn?.id || payload.id;
     const entities = base44.asServiceRole.entities;
-    const stop = await getPublicAlertStop(entities, checkInId);
+    const stop = await getPublicAlertStop(entities, checkInId, true);
     if (!stop || stop.checkIn.alert_dispatch_complete) return Response.json({ skipped: true });
 
     // Claim the existing check-in atomically. A retry resumes from already-created notifications.
