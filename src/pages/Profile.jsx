@@ -20,6 +20,7 @@ import { Bookmark } from "lucide-react";
 import { getTrustStatus } from "@/lib/trustActions";
 import { getUserVendorAccounts } from "@/lib/getUserVendorAccounts";
 import { getProfileCompletionPercent, isAccountSetupComplete } from "@/lib/accountSetup";
+import { getUserIdentityFields } from "@/lib/userIdentity";
 import { normalizeUser } from "@/lib/normalizeUser";
 import OrganizerAccountDialog from "@/components/profile/OrganizerAccountDialog";
 import ExperienceSelectorCard from "@/components/experience/ExperienceSelectorCard";
@@ -115,6 +116,7 @@ export default function ProfilePage() {
     staleTime: 30000,
   });
 
+  const { first_name, last_name } = getUserIdentityFields(user);
   const trustStatus = getTrustStatus(user);
   const accountSetupComplete = isAccountSetupComplete(user);
   const profileCompletionPercent = getProfileCompletionPercent(user);
@@ -160,7 +162,7 @@ export default function ProfilePage() {
               <User className="w-8 h-8 text-white" />
             </div>
             <div className="flex-1">
-              <h1 className="text-3xl font-bold text-gray-900">{`${user.first_name || ""} ${user.last_name || ""}`.trim() || user.email || "User"}</h1>
+              <h1 className="text-3xl font-bold text-gray-900">{[first_name, last_name].filter(Boolean).join(" ") || "My profile"}</h1>
               <p className="text-gray-600">{user.email}</p>
             </div>
             <div className="hidden sm:flex flex-col gap-2">
