@@ -19,7 +19,7 @@ import SavedListingsTab from "../components/profile/SavedListingsTab";
 import { Bookmark } from "lucide-react";
 import { getTrustStatus } from "@/lib/trustActions";
 import { getUserVendorAccounts } from "@/lib/getUserVendorAccounts";
-import { getProfileCompletionPercent, isAccountSetupComplete } from "@/lib/accountSetup";
+import { getProfileCompletionPercent, hasCurrentAgreements, hasPostingPhone } from "@/lib/accountSetup";
 import { getUserIdentityFields } from "@/lib/userIdentity";
 import { normalizeUser } from "@/lib/normalizeUser";
 import OrganizerAccountDialog from "@/components/profile/OrganizerAccountDialog";
@@ -118,7 +118,8 @@ export default function ProfilePage() {
 
   const { first_name, last_name } = getUserIdentityFields(user);
   const trustStatus = getTrustStatus(user);
-  const accountSetupComplete = isAccountSetupComplete(user);
+  const accountSetupComplete = hasCurrentAgreements(user);
+  const phoneReady = hasPostingPhone(user);
   const profileCompletionPercent = getProfileCompletionPercent(user);
 
   const canOpenVendorSignup = canAccessVendorSignup({ user, settings: vendorGateSettings, vendorAccounts: [] });
@@ -202,7 +203,7 @@ export default function ProfilePage() {
           </CardContent>
         </Card>
 
-        {!trustStatus.addressVerified || !trustStatus.listingRulesAccepted || !trustStatus.emailVerified ? (
+        {!phoneReady || !trustStatus.addressVerified || !trustStatus.listingRulesAccepted || !trustStatus.emailVerified ? (
           <Card className="mb-6 border-orange-200 bg-orange-50">
             <CardContent className="p-4 space-y-4">
               <div className="flex items-start gap-3">
@@ -214,6 +215,7 @@ export default function ProfilePage() {
               </div>
               <div className="grid gap-2 text-sm text-orange-900">
                 <div className="flex items-center gap-2">{trustStatus.emailVerified ? <CheckCircle2 className="w-4 h-4 text-green-600" /> : <Circle className="w-4 h-4" />} Verified email</div>
+                <div className="flex items-center gap-2">{phoneReady ? <CheckCircle2 className="w-4 h-4 text-green-600" /> : <Circle className="w-4 h-4" />} Phone number</div>
                 <div className="flex items-center gap-2">{trustStatus.addressVerified ? <CheckCircle2 className="w-4 h-4 text-green-600" /> : <Circle className="w-4 h-4" />} Verified primary address</div>
                 <div className="flex items-center gap-2">{trustStatus.listingRulesAccepted ? <CheckCircle2 className="w-4 h-4 text-green-600" /> : <Circle className="w-4 h-4" />} Listing rules agreement</div>
               </div>

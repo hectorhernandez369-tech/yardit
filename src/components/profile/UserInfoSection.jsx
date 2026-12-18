@@ -11,11 +11,14 @@ import AddressFields from "@/components/shared/AddressFields";
 import { toast } from "sonner";
 import { computedAddressVerified } from "@/lib/trustActions";
 import { buildVerifiedAddressUpdate, normalizeUser } from "@/lib/normalizeUser";
-import { getNameValidationError, getPhoneValidationError } from "@/lib/profileValidation";
+import { getUserIdentityFields, profileNameEdit } from "@/lib/userIdentity";
+import { getPhoneValidationError } from "@/lib/profileValidation";
 import { createPageUrl } from "@/utils";
 
 export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }) {
   const normalizedUser = normalizeUser(user);
+  const identity = getUserIdentityFields(normalizedUser);
+  const savedPhone = normalizedUser.phone || normalizedUser.phone_number || "";
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingAddress, setIsConfirmingAddress] = useState(false);
   const [addressChangeLock, setAddressChangeLock] = useState(null);
@@ -24,27 +27,26 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
   const isAddressConfirmed = computedAddressVerified(normalizedUser);
 
   const [formData, setFormData] = useState({
-    first_name: normalizedUser.first_name || "",
-    last_name: normalizedUser.last_name || "", 
+    ...identity,
     street_address: normalizedUser.street_address || "",
     city: normalizedUser.city || "",
     state: normalizedUser.state || "",
     zip_code: normalizedUser.zip_code || "",
-    phone: normalizedUser.phone || "",
+    phone: savedPhone,
     address_lat: normalizedUser.address_lat || null,
     address_lng: normalizedUser.address_lng || null,
     address_confirmation_status: normalizedUser.address_confirmation_status || "unconfirmed",
   });
 
-  const profileValuesValid = Boolean(
-    !getNameValidationError(formData.first_name, "First name") &&
-    !getNameValidationError(formData.last_name, "Last name") &&
-    !getPhoneValidationError(formData.phone) &&
-    formData.street_address?.trim() &&
-    formData.city?.trim() &&
-    formData.state?.trim() &&
-    formData.zip_code?.trim()
+  const nameEdit = profileNameEdit(normalizedUser, formData);
+  const phoneChanged = formData.phone.trim() !== savedPhone.trim();
+  const phoneError = phoneChanged && getPhoneValidationError(formData.phone);
+  const addressFields = ["street_address", "city", "state", "zip_code"];
+  const addressChanged = addressFields.some((field) =>
+    formData[field].trim() !== String(normalizedUser[field] || "").trim()
   );
+  const addressComplete = addressFields.every((field) => formData[field].trim());
+  const profileValuesValid = !nameEdit.error && !phoneError && (!addressChanged || addressComplete);
 
   useEffect(() => {
     if (addressEditSignal > 0) {
@@ -210,63 +212,33 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
   });
 
   const handleSave = async () => {
-    const { street_address, city, state, zip_code } = formData;
-    const nameError = getNameValidationError(formData.first_name, "First name") || getNameValidationError(formData.last_name, "Last name");
-    const phoneError = getPhoneValidationError(formData.phone);
-
-    if (nameError || phoneError) {
-      toast.error(nameError || phoneError);
-      return;
-    }
-    
-    if (!street_address || !city || !state || !zip_code) {
-      toast.error("A complete address (street, city, state, zip) is required to finish account setup.");
-      return;
-    }
-
-    const addressChanged = 
-      street_address !== normalizedUser.street_address ||
-      city !== normalizedUser.city ||
-      state !== normalizedUser.state ||
-      zip_code !== normalizedUser.zip_code;
-
-    let currentData = {
-      ...formData,
-      phone_number: formData.phone.trim(),
-      address: [formData.street_address, formData.city, formData.state, formData.zip_code].filter(Boolean).join(", "),
+    if (!profileValuesValid) return;
+    const profileChanges = {
+      ...nameEdit.fields,
+      ...(phoneChanged ? { phone: formData.phone.trim(), phone_number: formData.phone.trim() } : {}),
     };
-
-    if (addressChanged || !formData.address_lat || !formData.address_lng) {
-      const addressResult = await confirmAddress();
-      if (!addressResult) return;
-
-      // Address changes are already saved by the secure server function.
-      // Only save the non-address profile fields afterward.
-      if (addressChanged && isAddressConfirmed) {
-        updateUserMutation.mutate({
-          first_name: formData.first_name.trim(),
-          last_name: formData.last_name.trim(),
-          phone: formData.phone.trim(),
-          phone_number: formData.phone.trim(),
-        });
-        return;
-      }
-
-      currentData = { ...currentData, ...(addressResult.confirmedAddressData || {}) };
+    if (!addressChanged && (isAddressConfirmed || !addressComplete)) {
+      if (Object.keys(profileChanges).length) updateUserMutation.mutate(profileChanges);
+      else setIsEditing(false);
+      return;
     }
 
-    updateUserMutation.mutate(currentData);
+    const addressResult = await confirmAddress();
+    if (!addressResult) return;
+    // Existing verified addresses are updated by the secure change function.
+    const changes = { ...profileChanges, ...addressResult.confirmedAddressData };
+    if (Object.keys(changes).length) updateUserMutation.mutate(changes);
+    else setIsEditing(false);
   };
 
   const handleCancel = () => {
     setFormData({
-      first_name: normalizedUser.first_name || "",
-      last_name: normalizedUser.last_name || "", 
+      ...identity,
       street_address: normalizedUser.street_address || "",
       city: normalizedUser.city || "",
       state: normalizedUser.state || "",
       zip_code: normalizedUser.zip_code || "",
-      phone: normalizedUser.phone || "",
+      phone: savedPhone,
       address_lat: normalizedUser.address_lat || null,
       address_lng: normalizedUser.address_lng || null,
       address_confirmation_status: normalizedUser.address_confirmation_status || "unconfirmed",
@@ -319,7 +291,7 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
         <div className="space-y-6">
           <div className="grid md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="first_name">First Name *</Label>
+              <Label htmlFor="first_name">First Name (optional)</Label>
               {isEditing ? (
                 <Input
                   id="first_name"
@@ -328,11 +300,11 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
                   placeholder="First name"
                 />
               ) : (
-                <p className="text-lg font-medium">{user.first_name || "Not set"}</p>
+                <p className="text-lg font-medium">{identity.first_name || "Not set"}</p>
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="last_name">Last Name *</Label>
+              <Label htmlFor="last_name">Last Name (optional)</Label>
               {isEditing ? (
                 <Input
                   id="last_name"
@@ -341,10 +313,12 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
                   placeholder="Last name"
                 />
               ) : (
-                <p className="text-lg font-medium">{user.last_name || "Not set"}</p>
+                <p className="text-lg font-medium">{identity.last_name || "Not set"}</p>
               )}
             </div>
           </div>
+
+          {isEditing && nameEdit.error && <p role="alert" className="text-sm text-red-600">{nameEdit.error}</p>}
 
           {/* Email (Read-only) */}
           <div className="space-y-2">
@@ -374,7 +348,7 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
 
           {/* Phone */}
           <div className="space-y-2">
-            <Label htmlFor="phone">Phone Number *</Label>
+            <Label htmlFor="phone">Phone Number (required to post)</Label>
             {isEditing ? (
               <Input
                 id="phone"
@@ -386,9 +360,11 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
                 placeholder="(555) 123-4567"
               />
             ) : (
-              <p className="text-lg font-medium">{user.phone || "Not set"}</p>
+              <p className="text-lg font-medium">{savedPhone || "Not set"}</p>
             )}
           </div>
+
+          {isEditing && phoneError && <p role="alert" className="text-sm text-red-600">{phoneError}</p>}
 
           {/* Address */}
           <div className="space-y-2">
