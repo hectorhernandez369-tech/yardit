@@ -24,7 +24,7 @@ export default function AccountSetupModal({ user, setUser, step }) {
   const needsAddress = posting && !hasConfirmedAddress(user);
   const [saving, setSaving] = useState(false);
   const [formData, setFormData] = useState(() => ({
-    phone: user.phone || user.phone_number || "",
+    phone: String(user.phone || user.phone_number || ""),
     terms_accepted: user.terms_accepted === true && user.terms_version === TERMS_VERSION,
     privacy_accepted: user.privacy_accepted === true && user.privacy_version === PRIVACY_VERSION,
     community_guidelines_accepted: user.community_guidelines_accepted === true && user.community_guidelines_version === COMMUNITY_GUIDELINES_VERSION,
@@ -96,9 +96,9 @@ export default function AccountSetupModal({ user, setUser, step }) {
           </div>
           <DialogHeader>
             <div className="mx-auto mb-3 hidden h-14 w-14 items-center justify-center rounded-2xl bg-white/15 ring-1 ring-white/25 sm:flex">
-              <img 
-                src="https://media.base44.com/images/public/690f554506edf795e5d84121/e68545fc5_file_00000000f5dc71f5a5c8b2e79fd116b0.png" 
-                alt="Yardit Logo" 
+              <img
+                src="https://media.base44.com/images/public/690f554506edf795e5d84121/e68545fc5_file_00000000f5dc71f5a5c8b2e79fd116b0.png"
+                alt="Yardit Logo"
                 className="h-10 w-10 object-contain"
               />
             </div>
@@ -114,7 +114,7 @@ export default function AccountSetupModal({ user, setUser, step }) {
         <div onFocusCapture={handleFieldFocus} className="yardit-account-setup-scroll space-y-4 px-5 py-4 flex-1 min-h-0 overflow-y-auto sm:space-y-5 sm:px-6 sm:py-6">
           {needsAddress && (
             <SetupAddressVerification
-              user={user}
+              user={formData.address_payload || user}
               isVerified={hasConfirmedAddress(formData.address_payload)}
               onVerified={(address) => setFormData((prev) => ({ ...prev, address_payload: address }))}
             />

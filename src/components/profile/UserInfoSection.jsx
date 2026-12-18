@@ -18,7 +18,7 @@ import { createPageUrl } from "@/utils";
 export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }) {
   const normalizedUser = normalizeUser(user);
   const identity = getUserIdentityFields(normalizedUser);
-  const savedPhone = normalizedUser.phone || normalizedUser.phone_number || "";
+  const savedPhone = String(normalizedUser.phone || normalizedUser.phone_number || "");
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingAddress, setIsConfirmingAddress] = useState(false);
   const [addressChangeLock, setAddressChangeLock] = useState(null);
@@ -43,9 +43,9 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
   const phoneError = phoneChanged && getPhoneValidationError(formData.phone);
   const addressFields = ["street_address", "city", "state", "zip_code"];
   const addressChanged = addressFields.some((field) =>
-    formData[field].trim() !== String(normalizedUser[field] || "").trim()
+    String(formData[field] || "").trim() !== String(normalizedUser[field] || "").trim()
   );
-  const addressComplete = addressFields.every((field) => formData[field].trim());
+  const addressComplete = addressFields.every((field) => String(formData[field] || "").trim());
   const profileValuesValid = !nameEdit.error && !phoneError && (!addressChanged || addressComplete);
 
   useEffect(() => {
@@ -217,7 +217,7 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
       ...nameEdit.fields,
       ...(phoneChanged ? { phone: formData.phone.trim(), phone_number: formData.phone.trim() } : {}),
     };
-    if (!addressChanged && (isAddressConfirmed || !addressComplete)) {
+    if (!addressChanged) {
       if (Object.keys(profileChanges).length) updateUserMutation.mutate(profileChanges);
       else setIsEditing(false);
       return;
@@ -225,9 +225,8 @@ export default function UserInfoSection({ user, setUser, addressEditSignal = 0 }
 
     const addressResult = await confirmAddress();
     if (!addressResult) return;
-    // Existing verified addresses are updated by the secure change function.
-    const changes = { ...profileChanges, ...addressResult.confirmedAddressData };
-    if (Object.keys(changes).length) updateUserMutation.mutate(changes);
+    // confirmAddress already persisted the verified address.
+    if (Object.keys(profileChanges).length) updateUserMutation.mutate(profileChanges);
     else setIsEditing(false);
   };
 
