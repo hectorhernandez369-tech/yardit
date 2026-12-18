@@ -31,6 +31,8 @@ import GuestAuthModal from "./components/guest/GuestAuthModal";
 import InstallPromptDialog from "@/components/install/InstallPromptDialog";
 import MobileBottomNav from "@/components/navigation/MobileBottomNav";
 import UserAccountMenuContent from "@/components/navigation/UserAccountMenuContent";
+import { getSetupStep } from "@/lib/accountSetup";
+import { isDevBypassUser } from "@/lib/createListingHelpers";
 import AccountSetupModal from "./components/profile/AccountSetupModal";
 import VerifiedAddressRequiredModal from "./components/profile/VerifiedAddressRequiredModal";
 import FloatingLaunchChecklist from "./components/checklist/FloatingLaunchChecklist";
@@ -40,7 +42,10 @@ import { isIosDevice, isStandaloneInstalled, canUseBrowserInstallPrompt, shouldS
 const relId = (v) => (v && typeof v === "object" ? v.id : v);
 const STARTUP_CHECK_KEY = "yardit_startup_checked";
 
-function LayoutContent({ children, user, setUser }) {
+function LayoutContent({ children, user, setUser, currentPageName }) {
+  const setupStep = !user?.id || isDevBypassUser(user) ? null : getSetupStep(
+    user, currentPageName, sessionStorage.getItem("yardit_halloween_fast_onboarding") === "true"
+  );
   const location = useLocation();
   const navigate = useNavigate();
   const { huntStops, isHuntActive } = useHunt();
@@ -302,7 +307,7 @@ function LayoutContent({ children, user, setUser }) {
       )}
 
       <main className="yardit-main-with-bottom-nav flex-1 w-full min-w-0 flex flex-col">
-        {children}
+        {setupStep ? null : children}
       </main>
 
       <MobileBottomNav
@@ -319,7 +324,9 @@ function LayoutContent({ children, user, setUser }) {
       {user?.id && isAuthenticated && !isGuest && normalStart && isYarditMobileApp() &&
         <PushSubscribePrompt key={user.id} user={user} />}
       <GuestAuthModal open={showModal} onClose={() => setShowModal(false)} returnTo={`${window.location.origin}${createPageUrl("CreateListing")}`} />
-      <AccountSetupModal user={user} setUser={setUser} />
+      {setupStep && (
+        <AccountSetupModal key={user.id + ":" + setupStep} user={user} setUser={setUser} step={setupStep} />
+      )}
       <VerifiedAddressRequiredModal
         open={showAddressRequiredModal}
         onOpenChange={setShowAddressRequiredModal}
@@ -366,7 +373,7 @@ function LayoutContent({ children, user, setUser }) {
   );
 }
 
-export default function Layout({ children }) {
+export default function Layout({ children, currentPageName }) {
   const [user, setUser] = useState(null);
   const [startupResolved, setStartupResolved] = useState(false);
 
@@ -441,7 +448,7 @@ export default function Layout({ children }) {
 
   return (
     <HuntProvider>
-       <LayoutContent user={user} setUser={setUser}>
+       <LayoutContent user={user} setUser={setUser} currentPageName={currentPageName}>
          {children}
        </LayoutContent>
     </HuntProvider>
