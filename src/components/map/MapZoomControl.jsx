@@ -1,8 +1,8 @@
 import React from "react";
 import { useMap } from "react-leaflet";
-import { Crosshair, Loader2 } from "lucide-react";
+import { Crosshair, Loader2, Briefcase } from "lucide-react";
 
-export default function MapZoomControl({ onMyLocation, isLocating, locationError }) {
+export default function MapZoomControl({ onMyLocation, isLocating, locationError, onTravel, travelMode }) {
   const map = useMap();
 
   const btnBase =
@@ -39,6 +39,12 @@ export default function MapZoomControl({ onMyLocation, isLocating, locationError
           <Crosshair className="w-4 h-4" />
         )}
       </button>
+      {onTravel && <button type="button" onClick={onTravel} aria-pressed={travelMode}
+        title="Travel Mode" aria-label="Travel Mode"
+        className={btnBase + " border-t-2 border-[#2C4F4E]"}
+        style={travelMode ? { backgroundColor: "#123c39" } : undefined}>
+        <Briefcase size={17} />
+      </button>}
     </div>
   );
 }
