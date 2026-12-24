@@ -8,7 +8,7 @@ import useFounderMembership from '@/components/founder/useFounderMembership';
 import YarditWelcomeOverlay from "@/components/home/YarditWelcomeOverlay";
 import { useAppMode } from "../components/shared/DemoMode";
 
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, Circle } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, Circle, CircleMarker } from "react-leaflet";
 import MapboxGlBasemap from '@/components/map/MapboxGlBasemap';
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -131,7 +131,11 @@ function buildPinSvg(fill, stroke, strokeWidth, size, opacity = 1) {
 }
 
 // Pin icon cache
-const liveYarditPin = L.divIcon({
+function makeTravelPin(label) {
+  const caption = document.createElement("span");
+  caption.textContent = label;
+  caption.style.cssText = "position:absolute;bottom:52px;left:50%;transform:translateX(-50%);background:#123c39;color:white;border:2px solid #70dace;border-radius:18px;padding:6px 12px;font:700 14px/18px system-ui;width:max-content;max-width:75vw;overflow-wrap:anywhere;text-align:center";
+  return L.divIcon({
   className: "yardit-live-location",
   iconSize: [38, 46],
   iconAnchor: [19, 46],
@@ -139,9 +143,11 @@ const liveYarditPin = L.divIcon({
     <svg width="38" height="46" viewBox="0 0 38 46" style="display:block" aria-hidden="true">
       <path fill="#1477dc" stroke="white" stroke-width="2" d="M19 44.5C15 39 1 29 1 19a18 18 0 1 1 36 0c0 10-14 20-18 25.5Z"/>
     </svg>
+    ${caption.outerHTML}
     <img alt="Your location" src="/yardit-notification-icon-192.png" style="position:absolute;top:5px;left:5px;width:28px;height:28px;border-radius:50%;background:white"/>
   </div>`
-});
+  });
+}
 
 const iconCache = {};
 function getCachedIcon(key, url, size, square = false, className = "") {
@@ -510,6 +516,17 @@ export default function HomePage({ mapboxPreview = false }) {
   const [canUseMapboxTest, setCanUseMapboxTest] = useState(false);
   const [previewListingsOnMap] = useState(getPreviewListingsOnMapPreference);
   const [userLocation, setUserLocation] = useState(null);
+  const canTravel = !!user?.id && user.email?.trim().toLowerCase() === "hectorhernandez369@gmail.com";
+  const [travelLabel, setTravelLabel] = useState("");
+  const [travelMode, setTravelMode] = useState(false);
+  const toggleTravel = () => {
+    if (travelMode) return setTravelMode(false);
+    const label = window.prompt("Travel Mode • Edit your private map caption", travelLabel || "Yardit is in Tucson, AZ!");
+    if (!label?.trim()) return;
+    setTravelLabel(label.trim().slice(0, 90));
+    setTravelMode(true);
+  };
+  const liveYarditPin = useMemo(() => canTravel && travelMode ? makeTravelPin(travelLabel) : null, [canTravel, travelMode, travelLabel]);
   const [locationError, setLocationError] = useState(null);
   const [isLocating, setIsLocating] = useState(false);
   const [focusListingId, setFocusListingId] = useState(null);
@@ -1782,7 +1799,7 @@ export default function HomePage({ mapboxPreview = false }) {
                 />
               )}
               <MapHoldZoom />
-              <MapZoomControl onMyLocation={handleMyLocation} isLocating={isLocating} locationError={locationError} />
+              <MapZoomControl travelMode={travelMode} onTravel={canTravel ? toggleTravel : undefined} onMyLocation={handleMyLocation} isLocating={isLocating} locationError={locationError} />
               <MapFocusController focusData={activeFocusListing} markerRefsMap={markerRefsMap} onFocusComplete={() => setActiveFocusListing(null)} />
               <HalloweenPopupViewport />
               {widgetAdmin(user) && quickMapFilters.vendors && !showUpcomingWeekend &&
@@ -1819,13 +1836,18 @@ export default function HomePage({ mapboxPreview = false }) {
                     pathOptions={{ fillColor: "#2A93EE", fillOpacity: 0.10, color: "#2A93EE", opacity: 0.32, weight: 1 }}
                     interactive={false}
                   />
-                  <Marker
+                  {liveYarditPin ? <Marker
                     position={[userLocation.lat, userLocation.lng]}
                     icon={liveYarditPin}
                     interactive={false}
                     keyboard={false}
                     zIndexOffset={1000}
-                  />
+                  /> : <>
+                    <CircleMarker center={[userLocation.lat, userLocation.lng]} radius={12} interactive={false}
+                      pathOptions={{ fillColor: "#2A93EE", fillOpacity: 0.14, weight: 0 }} />
+                    <CircleMarker center={[userLocation.lat, userLocation.lng]} radius={7} interactive={false}
+                      pathOptions={{ fillColor: "#2A93EE", fillOpacity: 1, color: "#fff", weight: 3 }} />
+                  </>}
                 </>
               }
               
