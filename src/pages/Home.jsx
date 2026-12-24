@@ -8,7 +8,7 @@ import useFounderMembership from '@/components/founder/useFounderMembership';
 import YarditWelcomeOverlay from "@/components/home/YarditWelcomeOverlay";
 import { useAppMode } from "../components/shared/DemoMode";
 
-import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, Circle, CircleMarker } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, Circle } from "react-leaflet";
 import MapboxGlBasemap from '@/components/map/MapboxGlBasemap';
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -131,6 +131,18 @@ function buildPinSvg(fill, stroke, strokeWidth, size, opacity = 1) {
 }
 
 // Pin icon cache
+const liveYarditPin = L.divIcon({
+  className: "yardit-live-location",
+  iconSize: [38, 46],
+  iconAnchor: [19, 46],
+  html: `<div style="pointer-events:none;filter:drop-shadow(0 2px 3px #0005)">
+    <svg width="38" height="46" viewBox="0 0 38 46" style="display:block" aria-hidden="true">
+      <path fill="#1477dc" stroke="white" stroke-width="2" d="M19 44.5C15 39 1 29 1 19a18 18 0 1 1 36 0c0 10-14 20-18 25.5Z"/>
+    </svg>
+    <img alt="Your location" src="/yardit-notification-icon-192.png" style="position:absolute;top:5px;left:5px;width:28px;height:28px;border-radius:50%;background:white"/>
+  </div>`
+});
+
 const iconCache = {};
 function getCachedIcon(key, url, size, square = false, className = "") {
   if (!iconCache[key]) {
@@ -1798,7 +1810,7 @@ export default function HomePage({ mapboxPreview = false }) {
               )}
             
               
-              {/* Live user location: device GPS supplies the coordinates; Leaflet only renders the visual dot. */}
+              {/* Live user location: device GPS supplies the coordinates; Leaflet only renders the Yardit pin. */}
               {userLocation &&
                 <>
                   <Circle
@@ -1807,17 +1819,12 @@ export default function HomePage({ mapboxPreview = false }) {
                     pathOptions={{ fillColor: "#2A93EE", fillOpacity: 0.10, color: "#2A93EE", opacity: 0.32, weight: 1 }}
                     interactive={false}
                   />
-                  <CircleMarker
-                    center={[userLocation.lat, userLocation.lng]}
-                    radius={12}
-                    pathOptions={{ fillColor: "#2A93EE", fillOpacity: 0.14, color: "#2A93EE", opacity: 0, weight: 0 }}
+                  <Marker
+                    position={[userLocation.lat, userLocation.lng]}
+                    icon={liveYarditPin}
                     interactive={false}
-                  />
-                  <CircleMarker
-                    center={[userLocation.lat, userLocation.lng]}
-                    radius={7}
-                    pathOptions={{ fillColor: "#2A93EE", fillOpacity: 1, color: "#ffffff", weight: 3 }}
-                    interactive={false}
+                    keyboard={false}
+                    zIndexOffset={1000}
                   />
                 </>
               }
