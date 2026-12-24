@@ -2,6 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Private Travel Mode. Keep Leaflet's position and the caption stationary. */
+.yardit-live-location > div::before {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: 15px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #123c39;
+  box-shadow: 0 0 0 2px white, 0 0 8px 3px #14b8a6;
+}
+.yardit-live-location > div > span { bottom: 62px !important; }
+.yardit-live-location > div > svg {
+  position: relative;
+  filter: drop-shadow(0 0 5px #00dcca);
+}
+@keyframes yardit-travel-hop {
+  0%, 15%, 67%, 100% { transform: translateY(0); }
+  41% { transform: translateY(-9px); }
+  55% { transform: translateY(0); }
+  61% { transform: translateY(-2px); }
+}
+@keyframes yardit-travel-glow {
+  0%, 80%, 100% { filter: drop-shadow(0 0 3px #009b92); }
+  41% { filter: drop-shadow(0 0 5px #58fff1) drop-shadow(0 0 10px #00cbbd); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .yardit-live-location > div > svg {
+    animation: yardit-travel-hop 1.9s ease-in-out infinite, yardit-travel-glow 1.9s ease-in-out infinite;
+  }
+  .yardit-live-location > div > img {
+    animation: yardit-travel-hop 1.9s ease-in-out infinite;
+  }
+}
+
 /* LYFC trunk-or-treat custom map icon. Animate artwork, not map positioning. */
 @keyframes lyfc-cardinal-pulse {
   0%, 100% { scale: 1; }
